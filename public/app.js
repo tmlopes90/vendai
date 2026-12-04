@@ -132,6 +132,16 @@ async function iniciar() {
   api('segmentos').then((d) => { UNIDADES = d.unidades; guardar('vendai_segmentos', d); }).catch(() => {
     const c = ler('vendai_segmentos'); if (c) UNIDADES = c.unidades;
   });
+  const mConvite = location.hash.match(/^#convite=([A-Za-z0-9_-]{20,100})$/);
+  if (mConvite) {
+    history.replaceState(null, '', '/');
+    try {
+      const c = await api('convite/' + mConvite[1]);
+      CONVITE = { token: mConvite[1], nota: c.nota };
+      mostrarEntrada(null, 'criar');
+    } catch (e) { mostrarEntrada(e.message); }
+    return;
+  }
   try {
     const s = await api('sessao');
     aplicarSessao(s);
@@ -246,7 +256,8 @@ async function sair() {
 
 // ============================================================ login / cadastro
 let SEGMENTOS = [];
-function mostrarEntrada(mensagem) {
+let CONVITE = null;
+function mostrarEntrada(mensagem, aba = 'entrar') {
   document.title = 'Vendaí — Controle de vendas';
   $('#app').innerHTML = `<div class="tela-entrada">
     <section class="entrada-lado">
@@ -262,22 +273,49 @@ function mostrarEntrada(mensagem) {
       <span class="rodape">Vendaí · uma solução TAK Dev</span>
     </section>
     <section class="entrada-form"><div class="caixa-form">
-      <div class="abas"><button data-aba="entrar" class="ativo">Entrar</button><button data-aba="criar">Criar minha loja</button></div>
+      ${CONVITE ? `<div class="abas"><button data-aba="entrar">Entrar</button><button data-aba="criar">Criar minha loja</button></div>` : '<h2 style="margin-bottom:1rem">Entrar</h2>'}
       ${mensagem ? `<div class="aviso">${esc(mensagem)}</div>` : ''}
       <div id="form-entrada"></div>
+      ${CONVITE ? '' : `<p class="suave pequeno" style="margin-top:1.5rem;text-align:center">Quer usar o Vendaí na sua loja?<br>
+        <a href="https://wa.me/5567976011298?text=${encodeURIComponent('Olá! Quero conhecer o Vendaí para a minha loja.')}" target="_blank">Fale com a TAK Dev e peça seu convite</a></p>
+        <p style="text-align:center"><a href="#" class="pequeno suave" id="lk-primeiro">Primeiro acesso do administrador</a></p>`}
     </div></section>
   </div>`;
-  $$('.abas button').forEach((b) => b.addEventListener('click', () => {
-    $$('.abas button').forEach((x) => x.classList.toggle('ativo', x === b));
-    b.dataset.aba === 'entrar' ? formLogin() : formCadastro(1);
-  }));
-  formLogin();
+  const abrir = (qual) => {
+    $$('.abas button').forEach((x) => x.classList.toggle('ativo', x.dataset.aba === qual));
+    qual === 'criar' ? formCadastro(1) : formLogin();
+  };
+  $$('.abas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.aba)));
+  $('#lk-primeiro')?.addEventListener('click', (e) => { e.preventDefault(); formPrimeiroAcesso(); });
+  abrir(CONVITE ? aba : 'entrar');
+}
+
+function formPrimeiroAcesso() {
+  $('#form-entrada').innerHTML = `<form id="f-setup">
+    <div class="aviso pequeno">Use apenas na primeira vez. O código de configuração é o valor da variável <strong>SETUP_TOKEN</strong> do Cloudflare.</div>
+    <label class="campo"><span>Usuário</span><input class="entrada" name="login" required autocomplete="username" autocapitalize="none" autofocus></label>
+    <label class="campo"><span>Código de configuração</span><input class="entrada" type="password" name="codigo" required autocomplete="off"></label>
+    <label class="campo"><span>Crie sua senha</span><input class="entrada" type="password" name="senha" minlength="8" required autocomplete="new-password"><div class="dica">Mínimo de 8 caracteres.</div></label>
+    <label class="campo"><span>Crie seu PIN (4 a 6 números)</span><input class="entrada" type="password" name="pin" inputmode="numeric" maxlength="6" required autocomplete="off"></label>
+    <div class="linha"><button type="button" class="bt grande" id="volta">Voltar</button><button class="bt primario grande" type="submit">Ativar acesso</button></div>
+  </form>`;
+  $('#volta').addEventListener('click', () => mostrarEntrada());
+  $('#f-setup').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      await api('primeiro-acesso', { metodo: 'POST', corpo: { login: f.login.value.trim(), codigo: f.codigo.value, senha: f.senha.value, pin: f.pin.value } });
+      const s = await api('sessao'); aplicarSessao(s);
+      guardar(`vendai_pin_${s.usuario.id}`, await hashLocal(f.pin.value));
+      location.hash = '#plataforma'; montarPainel();
+      toast('Acesso ativado! Agora apague a variável SETUP_TOKEN no Cloudflare.', 'ok');
+    } catch (err) { toast(err.message, 'erro'); }
+  });
 }
 
 function formLogin() {
   const f = $('#form-entrada');
   f.innerHTML = `<form id="f-login">
-    <label class="campo"><span>E-mail</span><input class="entrada" type="email" name="email" autocomplete="username" required autofocus></label>
+    <label class="campo"><span>E-mail ou usuário</span><input class="entrada" name="login" autocomplete="username" autocapitalize="none" required autofocus></label>
     <label class="campo"><span>Senha</span><input class="entrada" type="password" name="senha" autocomplete="current-password" required></label>
     <button class="bt primario grande bloco" type="submit">Entrar</button>
   </form>`;
@@ -285,12 +323,12 @@ function formLogin() {
     e.preventDefault();
     const b = $('button[type=submit]', e.target); b.disabled = true;
     try {
-      await api('login', { metodo: 'POST', corpo: { email: e.target.email.value, senha: e.target.senha.value } });
+      await api('login', { metodo: 'POST', corpo: { login: e.target.login.value.trim(), senha: e.target.senha.value } });
       const s = await api('sessao');
       aplicarSessao(s); montarPainel();
     } catch (err) { toast(err.message, 'erro'); } finally { b.disabled = false; }
   });
-  setTimeout(() => $('#f-login [name=email]')?.focus(), 50);
+  setTimeout(() => $('#f-login [name=login]')?.focus(), 50);
 }
 
 const cad = { segmento: null, loja_nome: '', slug: '', whatsapp: '', cidade: '', importar_catalogo: true, nome: '', email: '', senha: '', pin: '' };
@@ -302,7 +340,7 @@ async function formCadastro(passo) {
   }
   const barra = `<div class="passos">${[1, 2, 3].map((i) => `<span class="${i <= passo ? 'feito' : ''}"></span>`).join('')}</div>`;
   if (passo === 1) {
-    f.innerHTML = `${barra}<h3>Qual é o seu tipo de negócio?</h3><p class="suave pequeno">Vamos montar o catálogo inicial com produtos desse segmento. Depois você muda o que quiser.</p>
+    f.innerHTML = `${barra}${CONVITE?.nota ? `<p class="etiqueta laranja" style="margin-bottom:.6rem">Convite: ${esc(CONVITE.nota)}</p>` : ''}<h3>Qual é o seu tipo de negócio?</h3><p class="suave pequeno">Vamos montar o catálogo inicial com produtos desse segmento. Depois você muda o que quiser.</p>
       <div class="segmentos">${SEGMENTOS.map((s) => `<button type="button" class="segmento ${cad.segmento === s.id ? 'ativo' : ''}" data-s="${s.id}">
         <span class="ic">${s.icone}</span><span class="n">${esc(s.nome)}</span><span class="q">${s.produtos ? `${s.produtos} produtos` : 'em branco'}</span></button>`).join('')}</div>
       <button class="bt primario grande bloco" id="prox" style="margin-top:1rem" ${cad.segmento ? '' : 'disabled'}>Continuar</button>`;
@@ -370,7 +408,8 @@ async function formCadastro(passo) {
     Object.assign(cad, { nome: fm.nome.value.trim(), email: fm.email.value.trim(), senha: fm.senha.value, pin: fm.pin.value });
     const b = $('button[type=submit]', fm); b.disabled = true; b.textContent = 'Criando…';
     try {
-      const r = await api('cadastro', { metodo: 'POST', corpo: cad });
+      const r = await api('cadastro', { metodo: 'POST', corpo: { ...cad, convite: CONVITE?.token } });
+      CONVITE = null;
       const s = await api('sessao');
       aplicarSessao(s);
       guardar(`vendai_pin_${s.usuario.id}`, await hashLocal(cad.pin));
@@ -391,8 +430,9 @@ const TELAS = [
   { id: 'relatorios', n: 'Relatórios', ic: '📊', gestao: true },
   { id: 'assistente', n: 'Assistente', ic: '✨', gestao: true },
   { id: 'ajustes', n: 'Ajustes', ic: '⚙️' },
+  { id: 'plataforma', n: 'Plataforma', ic: '🛡️', admin: true },
 ];
-const telaAtual = () => { const t = location.hash.slice(1); return TELAS.some((x) => x.id === t) ? t : 'vender'; };
+const telaAtual = () => { const t = location.hash.slice(1); return TELAS.some((x) => x.id === t && (!x.admin || S.usuario?.admin)) ? t : 'vender'; };
 
 function montarPainel() {
   document.title = `${S.loja.nome} · Vendaí`;
@@ -409,7 +449,7 @@ function montarPainel() {
       <nav class="menu" id="menu"></nav>
       <main class="conteudo" id="tela"></main>
     </div>`;
-  $('#menu').innerHTML = TELAS.filter((t) => !t.gestao || gestao()).map((t) =>
+  $('#menu').innerHTML = TELAS.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
     `<a href="#${t.id}" data-t="${t.id}"><span class="ic">${t.ic}</span><span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
   $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do Vendaí neste aparelho?', { sim: 'Sair' })) sair(); });
   $('#bt-bloq').addEventListener('click', () => { mostrarBloqueio(); if (S.online) api('bloquear', { metodo: 'POST', corpo: {} }).catch(() => {}); });
@@ -432,7 +472,7 @@ function renderizar() {
   $$('#menu a').forEach((a) => a.classList.toggle('ativo', a.dataset.t === t));
   const tela = $('#tela');
   tela.innerHTML = '';
-  ({ vender: telaVender, pedidos: telaPedidos, produtos: telaProdutos, caixa: telaCaixa, relatorios: telaRelatorios, assistente: telaAssistente, ajustes: telaAjustes })[t](tela);
+  ({ vender: telaVender, pedidos: telaPedidos, produtos: telaProdutos, caixa: telaCaixa, relatorios: telaRelatorios, assistente: telaAssistente, ajustes: telaAjustes, plataforma: telaPlataforma })[t](tela);
   window.scrollTo(0, 0);
 }
 
@@ -1387,6 +1427,51 @@ function modalUsuario(u, depois) {
       toast('Usuário salvo.', 'ok'); depois();
     } }],
   });
+}
+
+// ============================================================ PLATAFORMA (administrador TAK Dev)
+async function telaPlataforma(tela) {
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Plataforma Vendaí</h2></div>
+    <div class="cartao"><h3>✉️ Convidar uma loja</h3>
+      <p class="suave">Só quem tem convite consegue criar uma loja. O link vale por 7 dias e serve para uma única loja.</p>
+      <form id="f-conv" class="linha" style="align-items:flex-end"><label class="campo" style="flex:3;margin:0"><span>Para quem é (opcional)</span><input class="entrada" name="nota" maxlength="120" placeholder="Ex.: Mercado do João — Coxim"></label>
+        <button class="bt primario" style="flex:0 0 auto">Gerar convite</button></form>
+      <div id="conv-novo"></div></div>
+    <div class="cartao"><h3>Convites</h3><div class="rolagem-x" id="conv-lista"><p class="suave">Carregando…</p></div></div>
+    <div class="cartao"><h3>Lojas</h3><div class="rolagem-x" id="lojas-lista"><p class="suave">Carregando…</p></div></div>`;
+  const carregar = async () => {
+    const [{ convites }, { lojas }] = await Promise.all([api('admin/convites'), api('admin/lojas')]);
+    const agora = new Date().toISOString();
+    $('#conv-lista').innerHTML = convites.length ? `<table class="tabela"><tr><th>Para</th><th>Criado</th><th>Situação</th><th></th></tr>${convites.map((c) => {
+      const st = c.usado_em ? `<span class="etiqueta verde">usado</span> ${c.slug ? `<a href="/${esc(c.slug)}" target="_blank">${esc(c.loja)}</a>` : ''}`
+        : c.cancelado ? '<span class="etiqueta">cancelado</span>' : c.expira_em < agora ? '<span class="etiqueta vermelho">vencido</span>'
+        : `<span class="etiqueta amarelo">aguardando</span> <span class="suave pequeno">até ${dataHora(c.expira_em)}</span>`;
+      return `<tr><td>${esc(c.nota || '—')}</td><td>${dataHora(c.criado_em)}</td><td>${st}</td>
+        <td class="direita">${!c.usado_em && !c.cancelado && c.expira_em >= agora ? `<button class="bt mini perigo" data-cancelar="${c.id}">Cancelar</button>` : ''}</td></tr>`;
+    }).join('')}</table>` : '<p class="suave">Nenhum convite ainda.</p>';
+    $$('[data-cancelar]', $('#conv-lista')).forEach((b) => b.addEventListener('click', async () => {
+      if (!(await confirmar('Cancelar este convite? O link deixa de funcionar.', { sim: 'Cancelar convite', perigo: true }))) return;
+      await api(`admin/convites/${b.dataset.cancelar}`, { metodo: 'DELETE', corpo: {} }); carregar();
+    }));
+    $('#lojas-lista').innerHTML = `<table class="tabela"><tr><th>Loja</th><th>Segmento</th><th>Criada</th><th class="direita">Usuários</th><th class="direita">Produtos</th><th class="direita">Vendas</th><th>Última venda</th></tr>
+      ${lojas.map((l) => `<tr><td><a href="/${esc(l.slug)}" target="_blank">${esc(l.nome)}</a><br><span class="suave pequeno">${esc(l.cidade || '')}</span></td><td>${esc(l.segmento)}</td>
+        <td>${dataHora(l.criado_em)}</td><td class="direita">${l.usuarios}</td><td class="direita">${l.produtos}</td><td class="direita">${l.vendas}</td><td>${l.ultima_venda ? dataHora(l.ultima_venda) : '—'}</td></tr>`).join('')}</table>`;
+  };
+  $('#f-conv').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const nota = e.target.nota.value.trim();
+      const r = await api('admin/convites', { metodo: 'POST', corpo: { nota } });
+      const msg = `Olá! Aqui está seu convite para criar sua loja no Vendaí (controle de vendas, estoque e loja online). O link vale até ${dataHora(r.expira_em)}:\n${r.link}`;
+      $('#conv-novo').innerHTML = `<div class="aviso ok" style="margin-top:1rem"><strong>Convite criado.</strong> Copie agora: o link não aparece de novo.
+        <div class="linha" style="margin-top:.6rem;align-items:center"><input class="entrada" readonly value="${esc(r.link)}" id="conv-link" style="flex:3">
+        <button type="button" class="bt" id="conv-copiar" style="flex:0 0 auto">Copiar</button>
+        <a class="bt verde" style="flex:0 0 auto" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">Enviar no WhatsApp</a></div></div>`;
+      $('#conv-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.link); toast('Link copiado!', 'ok'); } catch { $('#conv-link').select(); } });
+      e.target.reset(); carregar();
+    } catch (err) { toast(err.message, 'erro'); }
+  });
+  carregar().catch((e) => toast(e.message, 'erro'));
 }
 
 iniciar();

@@ -10,7 +10,8 @@ material de construção, pet shop, loja de roupas e outros. Uma solução **TAK
 
 | Área | Recursos |
 |---|---|
-| Cadastro | Escolha do segmento (15 opções) com catálogo pronto de categorias e produtos. Endereço próprio da loja. |
+| Cadastro | **Só por convite** (link de uso único, válido por 7 dias, gerado na aba Plataforma). Escolha do segmento (15 opções) com catálogo pronto. Endereço próprio da loja. |
+| Plataforma | Aba do administrador TAK Dev (`tmlopes`): gerar e cancelar convites, ver todas as lojas, produtos e vendas. |
 | Produtos | Venda por unidade, kg, g, L, m, m², m³, fardo, saco, milheiro… Preço, custo, código de barras, foto, adicionais (ex.: bacon, borda), mostrar ou não na loja online. Importar catálogo de outro segmento. |
 | Estoque | Entrada (com custo), perda e contagem. Baixa automática na venda, devolução no cancelamento, histórico por produto, aviso de estoque mínimo. O controle liga sozinho na primeira entrada. |
 | Caixa (PDV) | Busca e leitor de código de barras, quantidade fracionada, adicionais, desconto, 5 formas de pagamento, troco, cupom não fiscal para impressão, atalho F2. |
@@ -71,9 +72,16 @@ Os dados ficam em `dev/.dados/` (banco SQLite e fotos). Para ativar a IA de verd
 | Domínio | `vendai.takdev.com.br` |
 | D1 | banco `vendai-db` → binding **`DB`** |
 | Fotos | KV `vendai-fotos` → binding **`FOTOS_KV`** (ou um bucket R2 → binding **`FOTOS`**) |
-| Variáveis | `ANTHROPIC_API_KEY` (segredo), `IA_MODELO` (opcional, padrão `claude-haiku-5-5`), `IA_LIMITE` (opcional, padrão 20 perguntas por loja por dia) |
+| Variáveis | `ANTHROPIC_API_KEY` (segredo), `IA_MODELO` (opcional, padrão `claude-haiku-5-5`), `IA_LIMITE` (opcional, padrão 20 perguntas por loja por dia), `SETUP_TOKEN` (segredo, só para o primeiro acesso do administrador; apagar depois) |
 
 Cada `git push` na `main` publica sozinho. Mudanças no banco: criar um novo arquivo em `migrations/` (ex.: `0002_...sql`) e aplicar no D1 (console do Cloudflare ou conector do Claude).
+
+## Primeiro acesso do administrador
+
+O usuário `tmlopes` (loja "TAK Dev (demonstração)") é criado pela migração 0002 **sem senha**.
+1. Criar a variável secreta `SETUP_TOKEN` no Cloudflare com um código qualquer e republicar.
+2. Na tela de login, clicar em **Primeiro acesso do administrador**, informar `tmlopes`, o código, a senha e o PIN.
+3. Apagar a variável `SETUP_TOKEN` e republicar.
 
 ## Servidor próprio (futuro)
 

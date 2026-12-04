@@ -39,6 +39,7 @@ const PUBLICO = { publico: true };
 const TODOS = {};
 const GESTAO = { papeis: ['dono', 'gerente'] };
 const DONO = { papeis: ['dono'] };
+const ADMIN = { admin: true };
 
 export async function tratarRequisicao(req, ambiente) {
   const url = new URL(req.url);
@@ -64,6 +65,7 @@ export async function tratarRequisicao(req, ambiente) {
         if (r.opcoes.papeis && !r.opcoes.papeis.includes(ctx.sessao.usuario.papel)) {
           erro(403, 'Seu usuário não tem permissão para isso.');
         }
+        if (r.opcoes.admin && !ctx.sessao.usuario.admin) erro(403, 'Área restrita ao administrador da plataforma.');
       }
       if (!r.opcoes.corpoBruto && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
         const t = await req.text();
@@ -111,7 +113,7 @@ async function carregarSessao(ctx, opcoes) {
   if (!token) erro(401, 'Faça login para continuar.');
   const h = await sha256(token);
   const s = await um(ctx.db,
-    `SELECT s.*, u.nome, u.email, u.papel, u.ativo FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
+    `SELECT s.*, u.nome, u.email, u.login, u.papel, u.ativo, u.admin_plataforma FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id
      WHERE s.token_hash = ?`, h);
   const t = agora();
   if (!s || s.expira_em < t || !s.ativo) {
@@ -130,7 +132,7 @@ async function carregarSessao(ctx, opcoes) {
   }
   return {
     token_hash: h, loja_id: s.loja_id, bloqueada, falhas_pin: s.falhas_pin, expira_em: s.expira_em,
-    usuario: { id: s.usuario_id, nome: s.nome, email: s.email, papel: s.papel },
+    usuario: { id: s.usuario_id, nome: s.nome, email: s.email, login: s.login, papel: s.papel, admin: !!s.admin_plataforma },
   };
 }
 
@@ -153,9 +155,31 @@ function validarPin(p) {
   if (!/^\d{4,6}$/.test(String(p || ''))) erro(400, 'O PIN precisa ter de 4 a 6 números.');
 }
 
+async function conviteValido(db, token) {
+  if (!token || typeof token !== 'string' || token.length < 20 || token.length > 100) return null;
+  const c = await um(db, 'SELECT * FROM convites WHERE token_hash = ?', await sha256(token));
+  if (!c || c.cancelado || c.usado_em || c.expira_em < agora()) return null;
+  return c;
+}
+
+rota('GET', 'convite/:token', PUBLICO, async (ctx) => {
+  await verificarBloqueio(ctx.db, `convite:${ctx.ip}`);
+  const c = await conviteValido(ctx.db, ctx.params.token);
+  if (!c) {
+    await registrarTentativa(ctx.db, `convite:${ctx.ip}`, { limite: 20, janelaMin: 30, bloqueioMin: 30 });
+    erro(404, 'Este convite não é válido, já foi usado ou venceu. Peça um novo à TAK Dev.');
+  }
+  return { valido: true, nota: c.nota, expira_em: c.expira_em };
+});
+
 rota('POST', 'cadastro', PUBLICO, async (ctx) => {
   const b = ctx.body;
   await verificarBloqueio(ctx.db, `cadastro:${ctx.ip}`);
+  const convite = await conviteValido(ctx.db, b.convite);
+  if (!convite) {
+    await registrarTentativa(ctx.db, `cadastro:${ctx.ip}`, { limite: 10, janelaMin: 60, bloqueioMin: 60 });
+    erro(403, 'Para criar uma loja é preciso um convite válido da TAK Dev.');
+  }
   const lojaNome = txt(b.loja_nome, 80);
   const slug = slugify(b.slug || lojaNome);
   const segmento = segmentoPorId(b.segmento);
@@ -170,9 +194,11 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
   validarPin(b.pin);
   if (await um(ctx.db, 'SELECT 1 AS x FROM usuarios WHERE email = ?', email)) erro(409, 'Este e-mail já tem cadastro. Faça login.');
   if (await um(ctx.db, 'SELECT 1 AS x FROM lojas WHERE slug = ?', slug)) erro(409, 'Esse endereço de loja já está em uso.');
-  await registrarTentativa(ctx.db, `cadastro:${ctx.ip}`, { limite: 5, janelaMin: 60, bloqueioMin: 60 });
 
   const t = agora();
+  // reserva o convite antes de criar (evita usar o mesmo convite duas vezes ao mesmo tempo)
+  const reserva = await exec(ctx.db, 'UPDATE convites SET usado_em = ? WHERE id = ? AND usado_em IS NULL', t, convite.id);
+  if (!reserva.meta.changes) erro(409, 'Este convite acabou de ser usado.');
   const whatsapp = soDigitos(b.whatsapp).slice(0, 13);
   const rl = await exec(ctx.db,
     `INSERT INTO lojas (slug, nome, segmento, whatsapp, cidade, criado_em) VALUES (?,?,?,?,?,?)`,
@@ -184,6 +210,7 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
     `INSERT INTO usuarios (loja_id, nome, email, senha_hash, senha_salt, pin_hash, pin_salt, papel, criado_em)
      VALUES (?,?,?,?,?,?,?,'dono',?)`,
     lojaId, nome, email, senha.hash, senha.salt, pin.hash, pin.salt, t);
+  await exec(ctx.db, 'UPDATE convites SET loja_id = ? WHERE id = ?', lojaId, convite.id);
   const importados = b.importar_catalogo === false ? 0 : await importarCatalogo(ctx.db, lojaId, segmento.id);
   const token = await criarSessao(ctx.db, { id: ru.meta.last_row_id, loja_id: lojaId });
   ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
@@ -191,21 +218,82 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
 });
 
 rota('POST', 'login', PUBLICO, async (ctx) => {
-  const email = txt(ctx.body.email, 120).toLowerCase();
+  const login = txt(ctx.body.login ?? ctx.body.email, 120).toLowerCase();
   const senha = String(ctx.body.senha || '');
-  const chave = `login:${email}`;
+  const chave = `login:${login}`;
   await verificarBloqueio(ctx.db, chave);
-  const u = await um(ctx.db, 'SELECT * FROM usuarios WHERE email = ?', email);
+  const u = login ? await um(ctx.db, 'SELECT * FROM usuarios WHERE email = ? OR login = ?', login, login) : null;
   const ok = u && u.ativo && (await conferirHash(senha, u.senha_hash, u.senha_salt));
   if (!ok) {
     const r = await registrarTentativa(ctx.db, chave, { limite: 5, janelaMin: 15, bloqueioMin: 15 });
-    erro(401, r.bloqueado ? 'Muitas tentativas erradas. Aguarde 15 minutos.' : 'E-mail ou senha incorretos.');
+    erro(401, r.bloqueado ? 'Muitas tentativas erradas. Aguarde 15 minutos.' : 'Usuário ou senha incorretos.');
   }
   await limparTentativas(ctx.db, chave);
   const token = await criarSessao(ctx.db, u);
   ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
   return { ok: true };
 });
+
+// Primeiro acesso do administrador: define senha e PIN usando o SETUP_TOKEN do Cloudflare.
+// Só funciona enquanto o usuário ainda não tem senha. Depois, apague a variável SETUP_TOKEN.
+rota('POST', 'primeiro-acesso', PUBLICO, async (ctx) => {
+  const chave = `setup:${ctx.ip}`;
+  await verificarBloqueio(ctx.db, chave);
+  const segredo = ctx.env.SETUP_TOKEN;
+  if (!segredo) erro(404, 'O primeiro acesso não está habilitado neste servidor.');
+  const b = ctx.body;
+  const login = txt(b.login, 120).toLowerCase();
+  const confere = (await sha256(String(b.codigo || ''))) === (await sha256(segredo));
+  const u = await um(ctx.db, "SELECT * FROM usuarios WHERE (login = ? OR email = ?) AND admin_plataforma = 1 AND senha_hash = ''", login, login);
+  if (!confere || !u) {
+    await registrarTentativa(ctx.db, chave, { limite: 5, janelaMin: 15, bloqueioMin: 30 });
+    erro(403, 'Usuário ou código de configuração incorretos (ou o primeiro acesso já foi feito).');
+  }
+  validarSenha(b.senha);
+  validarPin(b.pin);
+  const s = await gerarHash(b.senha);
+  const p = await gerarHash(String(b.pin), ITERACOES_PIN);
+  await exec(ctx.db, 'UPDATE usuarios SET senha_hash = ?, senha_salt = ?, pin_hash = ?, pin_salt = ? WHERE id = ?', s.hash, s.salt, p.hash, p.salt, u.id);
+  await limparTentativas(ctx.db, chave);
+  const token = await criarSessao(ctx.db, u);
+  ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------- administração da plataforma (TAK Dev)
+
+const DIAS_CONVITE = 7;
+
+rota('GET', 'admin/convites', ADMIN, async (ctx) => ({
+  convites: await todos(ctx.db,
+    `SELECT c.id, c.nota, c.criado_em, c.expira_em, c.usado_em, c.cancelado, l.nome AS loja, l.slug
+     FROM convites c LEFT JOIN lojas l ON l.id = c.loja_id ORDER BY c.id DESC LIMIT 100`),
+}));
+
+rota('POST', 'admin/convites', ADMIN, async (ctx) => {
+  const token = tokenAleatorio();
+  const t = agora();
+  const expira = somarMinutos(t, DIAS_CONVITE * 24 * 60);
+  await exec(ctx.db, 'INSERT INTO convites (token_hash, nota, criado_por, criado_em, expira_em) VALUES (?,?,?,?,?)',
+    await sha256(token), txt(ctx.body.nota, 120) || null, ctx.sessao.usuario.id, t, expira);
+  // o token só é mostrado agora; no banco fica apenas o hash
+  return { link: `${ctx.url.origin}/#convite=${token}`, expira_em: expira };
+});
+
+rota('DELETE', 'admin/convites/:id', ADMIN, async (ctx) => {
+  await exec(ctx.db, 'UPDATE convites SET cancelado = 1 WHERE id = ? AND usado_em IS NULL', Number(ctx.params.id));
+  return { ok: true };
+});
+
+rota('GET', 'admin/lojas', ADMIN, async (ctx) => ({
+  lojas: await todos(ctx.db,
+    `SELECT l.id, l.nome, l.slug, l.segmento, l.cidade, l.criado_em,
+       (SELECT COUNT(*) FROM usuarios u WHERE u.loja_id = l.id AND u.ativo = 1) AS usuarios,
+       (SELECT COUNT(*) FROM produtos p WHERE p.loja_id = l.id AND p.ativo = 1) AS produtos,
+       (SELECT COUNT(*) FROM vendas v WHERE v.loja_id = l.id AND v.status = 'concluida') AS vendas,
+       (SELECT MAX(v.criado_em) FROM vendas v WHERE v.loja_id = l.id) AS ultima_venda
+     FROM lojas l ORDER BY l.id DESC LIMIT 500`),
+}));
 
 // ---------------------------------------------------------------- sessão autenticada
 
