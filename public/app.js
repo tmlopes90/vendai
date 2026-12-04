@@ -18,6 +18,21 @@ const hora = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit
 const dataHora = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
 
+// ---- logos (versão para fundo claro e para fundo escuro) e tema
+const logoVendai = (cls = 'logo-vendai', estilo = '') =>
+  `<img src="/img/vendai-logo.png" alt="VendAI" class="${cls} so-claro" style="${estilo}"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="${cls} so-escuro" style="${estilo}">`;
+const logoTak = (cls = 'logo-takdev', estilo = '') =>
+  `<img src="/img/takdev-logo.png" alt="TAK Dev" class="${cls} so-claro" style="${estilo}"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="${cls} so-escuro" style="${estilo}">`;
+const temaAtual = () => (document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro');
+const botaoTema = () => `<button type="button" class="bt mini fantasma bt-tema" data-tema-bt>${temaAtual() === 'escuro' ? '☀️ Tema claro' : '🌙 Tema escuro'}</button>`;
+function aplicarTema(tema) {
+  if (tema === 'escuro') document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
+  try { localStorage.setItem('vendai_tema', tema); } catch { /* sem armazenamento */ }
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = tema === 'escuro' ? '#0e1014' : '#ffffff';
+  document.querySelectorAll('[data-tema-bt]').forEach((b) => { b.textContent = tema === 'escuro' ? '☀️ Tema claro' : '🌙 Tema escuro'; });
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-tema-bt]')) aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro'); });
+
 let UNIDADES = {
   un: { nome: 'Unidade', fracionada: false }, kg: { nome: 'Quilo', fracionada: true }, g: { nome: 'Grama', fracionada: true },
   l: { nome: 'Litro', fracionada: true }, ml: { nome: 'Mililitro', fracionada: true }, m: { nome: 'Metro', fracionada: true },
@@ -200,7 +215,7 @@ function mostrarBloqueio() {
   const el = document.createElement('div');
   el.className = 'tela-bloqueio';
   el.innerHTML = `<div class="caixa-pin">
-    <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
+    ${logoVendai()}
     <p style="margin:1.2rem 0 .2rem;font-weight:700">Tela bloqueada</p>
     <p class="pequeno" style="color:#9ca3af;margin:0">${esc(S.usuario.nome)} · digite seu PIN</p>
     <div class="pin-pontos">${'<span></span>'.repeat(6)}</div>
@@ -261,7 +276,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
   document.title = 'Vendaí — Controle de vendas';
   $('#app').innerHTML = `<div class="tela-entrada">
     <section class="entrada-lado">
-      <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
+      ${logoVendai()}
       <h1>Venda, controle o estoque e receba pedidos online num só lugar.</h1>
       <p>Escolha o tipo do seu negócio e comece com um catálogo pronto. Funciona para lanchonete, mercado, hortifruti, material de construção, pet shop, loja de roupas e muito mais.</p>
       <ul>
@@ -270,7 +285,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
         <li>Cardápio ou loja online com pedido pelo WhatsApp</li>
         <li>Relatórios com assistente de inteligência artificial</li>
       </ul>
-      <span class="rodape assinatura">uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"></span>
+      <span class="rodape assinatura">uma solução ${logoTak()} ${botaoTema()}</span>
     </section>
     <section class="entrada-form"><div class="caixa-form">
       ${CONVITE ? `<div class="abas"><button data-aba="entrar">Entrar</button><button data-aba="criar">Criar minha loja</button></div>` : '<h2 style="margin-bottom:1rem">Entrar</h2>'}
@@ -307,28 +322,15 @@ function formLogin() {
   setTimeout(() => $('#f-login [name=login]')?.focus(), 50);
 }
 
-const cad = { segmento: null, loja_nome: '', slug: '', whatsapp: '', cidade: '', importar_catalogo: true, nome: '', email: '', senha: '', pin: '' };
+const cad = { loja_nome: '', slug: '', whatsapp: '', cidade: '', nome: '', email: '', senha: '', pin: '' };
 
+// Cadastro pelo convite: 1) dados da loja  2) dados de acesso.
+// O ramo de atendimento é escolhido depois, no primeiro login (tela de boas-vindas).
 async function formCadastro(passo) {
   const f = $('#form-entrada');
-  if (!SEGMENTOS.length) {
-    try { const d = await api('segmentos'); SEGMENTOS = d.segmentos; UNIDADES = d.unidades; } catch (e) { f.innerHTML = `<div class="aviso erro">${esc(e.message)}</div>`; return; }
-  }
-  const barra = `<div class="passos">${[1, 2, 3].map((i) => `<span class="${i <= passo ? 'feito' : ''}"></span>`).join('')}</div>`;
+  const barra = `<div class="passos">${[1, 2].map((i) => `<span class="${i <= passo ? 'feito' : ''}"></span>`).join('')}</div>`;
   if (passo === 1) {
-    f.innerHTML = `${barra}${CONVITE?.nota ? `<p class="etiqueta laranja" style="margin-bottom:.6rem">Convite: ${esc(CONVITE.nota)}</p>` : ''}<h3>Qual é o seu tipo de negócio?</h3><p class="suave pequeno">Vamos montar o catálogo inicial com produtos desse segmento. Depois você muda o que quiser.</p>
-      <div class="segmentos">${SEGMENTOS.map((s) => `<button type="button" class="segmento ${cad.segmento === s.id ? 'ativo' : ''}" data-s="${s.id}">
-        <span class="ic">${s.icone}</span><span class="n">${esc(s.nome)}</span><span class="q">${s.produtos ? `${s.produtos} produtos` : 'em branco'}</span></button>`).join('')}</div>
-      <button class="bt primario grande bloco" id="prox" style="margin-top:1rem" ${cad.segmento ? '' : 'disabled'}>Continuar</button>`;
-    $$('.segmento', f).forEach((b) => b.addEventListener('click', () => {
-      cad.segmento = b.dataset.s; $$('.segmento', f).forEach((x) => x.classList.toggle('ativo', x === b)); $('#prox').disabled = false;
-    }));
-    $('#prox').addEventListener('click', () => formCadastro(2));
-    return;
-  }
-  if (passo === 2) {
-    const seg = SEGMENTOS.find((s) => s.id === cad.segmento);
-    f.innerHTML = `${barra}<h3>${seg.icone} Sua loja</h3>
+    f.innerHTML = `${barra}${CONVITE?.nota ? `<p class="etiqueta laranja" style="margin-bottom:.6rem">Convite: ${esc(CONVITE.nota)}</p>` : ''}<h3>🏪 Sua loja</h3>
       <form id="f2">
         <label class="campo"><span>Nome da loja</span><input class="entrada" name="loja_nome" value="${esc(cad.loja_nome)}" required maxlength="80" autofocus></label>
         <label class="campo"><span>Endereço da loja online</span>
@@ -338,8 +340,7 @@ async function formCadastro(passo) {
           <label class="campo"><span>WhatsApp da loja</span><input class="entrada" name="whatsapp" value="${esc(cad.whatsapp)}" inputmode="tel" placeholder="(67) 99999-9999"></label>
           <label class="campo"><span>Cidade</span><input class="entrada" name="cidade" value="${esc(cad.cidade)}" maxlength="80"></label>
         </div>
-        ${seg.produtos ? `<label class="check"><input type="checkbox" name="importar" ${cad.importar_catalogo ? 'checked' : ''}> Começar com o catálogo pronto (${seg.produtos} produtos)</label>` : ''}
-        <div class="linha"><button type="button" class="bt grande" id="volta">Voltar</button><button class="bt primario grande" type="submit">Continuar</button></div>
+        <button class="bt primario grande bloco" type="submit">Continuar</button>
       </form>`;
     const fm = $('#f2');
     let slugEditado = !!cad.slug;
@@ -360,11 +361,10 @@ async function formCadastro(passo) {
     fm.loja_nome.addEventListener('input', () => { if (!slugEditado) { fm.slug.value = slugar(fm.loja_nome.value); checar(); } });
     fm.slug.addEventListener('input', () => { slugEditado = true; fm.slug.value = slugar(fm.slug.value).replace(/-$/, '') + (fm.slug.value.endsWith('-') ? '-' : ''); checar(); });
     if (cad.slug) checar();
-    $('#volta').addEventListener('click', () => formCadastro(1));
     fm.addEventListener('submit', (e) => {
       e.preventDefault();
-      Object.assign(cad, { loja_nome: fm.loja_nome.value.trim(), slug: slugar(fm.slug.value), whatsapp: fm.whatsapp.value, cidade: fm.cidade.value, importar_catalogo: fm.importar ? fm.importar.checked : false });
-      formCadastro(3);
+      Object.assign(cad, { loja_nome: fm.loja_nome.value.trim(), slug: slugar(fm.slug.value), whatsapp: fm.whatsapp.value, cidade: fm.cidade.value });
+      formCadastro(2);
     });
     return;
   }
@@ -374,25 +374,24 @@ async function formCadastro(passo) {
       <label class="campo"><span>E-mail</span><input class="entrada" type="email" name="email" value="${esc(cad.email)}" required autocomplete="username"></label>
       <label class="campo"><span>Senha</span><input class="entrada" type="password" name="senha" minlength="8" required autocomplete="new-password"><div class="dica">Mínimo de 8 caracteres.</div></label>
       <label class="campo"><span>PIN de 4 a 6 números</span><input class="entrada" type="password" name="pin" inputmode="numeric" pattern="\\d{4,6}" maxlength="6" required autocomplete="off">
-        <div class="dica">Usado para desbloquear a tela do caixa depois de ${15} minutos parado, sem digitar a senha toda.</div></label>
+        <div class="dica">Usado para desbloquear a tela do caixa depois de 15 minutos parado, sem digitar a senha toda.</div></label>
       <div class="linha"><button type="button" class="bt grande" id="volta">Voltar</button><button class="bt primario grande" type="submit">Criar minha loja</button></div>
     </form>`;
-  $('#volta').addEventListener('click', () => formCadastro(2));
+  $('#volta').addEventListener('click', () => formCadastro(1));
   $('#f3').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fm = e.target;
     Object.assign(cad, { nome: fm.nome.value.trim(), email: fm.email.value.trim(), senha: fm.senha.value, pin: fm.pin.value });
     const b = $('button[type=submit]', fm); b.disabled = true; b.textContent = 'Criando…';
     try {
-      const r = await api('cadastro', { metodo: 'POST', corpo: { ...cad, convite: CONVITE?.token } });
+      await api('cadastro', { metodo: 'POST', corpo: { ...cad, convite: CONVITE?.token } });
       CONVITE = null;
       const s = await api('sessao');
       aplicarSessao(s);
       guardar(`vendai_pin_${s.usuario.id}`, await hashLocal(cad.pin));
       cad.senha = ''; cad.pin = '';
-      location.hash = '#produtos';
+      location.hash = '#vender';
       montarPainel();
-      toast(r.importados ? `Loja criada com ${r.importados} produtos! Revise os preços.` : 'Loja criada!', 'ok');
     } catch (err) { toast(err.message, 'erro'); b.disabled = false; b.textContent = 'Criar minha loja'; }
   });
 }
@@ -414,7 +413,7 @@ function montarPainel() {
   document.title = `${S.loja.nome} · Vendaí`;
   $('#app').innerHTML = `
     <header class="topo">
-      <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
+      ${logoVendai()}
       <span class="loja-nome">${esc(S.loja.nome)}</span>
       <span class="espaco"></span>
       <span class="status-rede" id="rede"></span>
@@ -422,17 +421,97 @@ function montarPainel() {
       <button class="bt" id="bt-sair" title="Sair"><span class="so-desktop">${esc(S.usuario.nome.split(' ')[0])} ·&nbsp;</span>Sair</button>
     </header>
     <div class="casca">
-      <nav class="menu"><div id="menu"></div><div class="menu-rodape"><img src="/img/takdev-logo.png" alt="TAK Dev"></div></nav>
+      <nav class="menu"><div id="menu"></div><div class="menu-rodape">${logoTak('', 'height:46px')}<div style="margin-top:.4rem">${botaoTema()}</div></div></nav>
       <main class="conteudo" id="tela"></main>
     </div>`;
-  $('#menu').innerHTML = TELAS.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
+  // no modo balcão (varejo) o foco é produto e caixa; pedidos online ficam depois
+  const ordem = S.loja.modo_tela === 'balcao' ? ['vender', 'produtos', 'caixa', 'pedidos'] : ['vender', 'pedidos', 'produtos', 'caixa'];
+  const telas = [...TELAS].sort((a, b) => (ordem.indexOf(a.id) + 1 || 99) - (ordem.indexOf(b.id) + 1 || 99));
+  $('#menu').innerHTML = telas.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
     `<a href="#${t.id}" data-t="${t.id}"><span class="ic">${t.ic}</span><span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
   $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do Vendaí neste aparelho?', { sim: 'Sair' })) sair(); });
   $('#bt-bloq').addEventListener('click', () => { mostrarBloqueio(); if (S.online) api('bloquear', { metodo: 'POST', corpo: {} }).catch(() => {}); });
   atualizarTopo();
-  carregarCatalogo().then(() => { renderizar(); });
+  carregarCatalogo().then(() => {
+    renderizar();
+    if (dono() && !S.loja.configurada) mostrarBoasVindas(true);
+  });
   verificarPedidos();
   sincronizarFila();
+}
+
+// ============================================================ BOAS-VINDAS: escolha do ramo de atendimento
+const GRUPOS_RAMO = [
+  ['alimentacao', '🍔 Alimentação e delivery'], ['peso', '⚖️ Venda por peso'], ['varejo', '🛒 Varejo e balcão'],
+  ['construcao', '🧱 Construção'], ['outro', '📦 Outro'],
+];
+const MODOS = {
+  cardapio: { ic: '🍔', n: 'Cardápio', d: 'Botões grandes com foto, adicionais e nome do cliente ou mesa. Ideal para quem monta o pedido na hora.' },
+  balanca: { ic: '⚖️', n: 'Balança', d: 'Ao tocar no produto, abre um teclado grande para digitar o peso. Ideal para hortifruti, açougue e granel.' },
+  balcao: { ic: '🧾', n: 'Balcão', d: 'Lista compacta com leitor de código de barras sempre pronto (use 3*código para quantidade). Ideal para mercado e lojas.' },
+};
+
+async function carregarSegmentos() {
+  if (!SEGMENTOS.length) { const d = await api('segmentos'); SEGMENTOS = d.segmentos; UNIDADES = d.unidades; }
+  return SEGMENTOS;
+}
+
+async function mostrarBoasVindas(primeira = false) {
+  await carregarSegmentos();
+  $('.boas-vindas')?.remove();
+  let ramo = S.loja.configurada ? S.loja.segmento : null;
+  let modo = S.loja.modo_tela || 'cardapio';
+  const el = document.createElement('div');
+  el.className = 'boas-vindas';
+  document.body.appendChild(el);
+  const passo1 = () => {
+    el.innerHTML = `<div class="dentro">
+      <div class="topo-bv">${logoVendai()}${primeira ? '' : '<button class="bt" id="bv-fechar">Fechar</button>'}</div>
+      <h1>${primeira ? `Bem-vindo, ${esc(S.usuario.nome.split(' ')[0])}! ` : ''}Escolha seu ramo de atendimento</h1>
+      <p class="suave">Com isso o VendAI deixa a tela do caixa do jeito mais prático para o seu negócio e pode montar o catálogo inicial para você.</p>
+      ${GRUPOS_RAMO.map(([g, titulo]) => {
+        const lista = SEGMENTOS.filter((x) => x.grupo === g);
+        return lista.length ? `<div class="grupo-ramo"><h3>${titulo}</h3><div class="segmentos">${lista.map((x) => `<button type="button" class="segmento ${ramo === x.id ? 'ativo' : ''}" data-s="${x.id}">
+          <span class="ic">${x.icone}</span><span class="n">${esc(x.nome)}</span><span class="q">${esc(x.descricao)}</span></button>`).join('')}</div></div>` : '';
+      }).join('')}
+      <button class="bt primario grande" id="bv-prox" style="margin-top:1.5rem" ${ramo ? '' : 'disabled'}>Continuar</button>
+    </div>`;
+    $$('.segmento', el).forEach((b) => b.addEventListener('click', () => {
+      ramo = b.dataset.s; modo = SEGMENTOS.find((x) => x.id === ramo).modo;
+      $$('.segmento', el).forEach((x) => x.classList.toggle('ativo', x === b)); $('#bv-prox', el).disabled = false;
+    }));
+    $('#bv-prox', el).addEventListener('click', passo2);
+    $('#bv-fechar', el)?.addEventListener('click', () => el.remove());
+  };
+  const passo2 = () => {
+    const seg = SEGMENTOS.find((x) => x.id === ramo);
+    const catalogoVazio = S.produtos.length === 0;
+    el.innerHTML = `<div class="dentro">
+      <div class="topo-bv">${logoVendai()}</div>
+      <h1>${seg.icone} ${esc(seg.nome)}</h1>
+      <h3 style="margin-top:1.2rem">Como você quer a tela do caixa?</h3>
+      <div class="modos">${Object.entries(MODOS).map(([k, m]) => `<button type="button" class="modo ${k === modo ? 'ativo' : ''}" data-m="${k}">
+        <span class="ic">${m.ic}</span><strong>${m.n}</strong><span>${m.d}</span>${k === seg.modo ? '<br><span class="rec">Recomendado para o seu ramo</span>' : ''}</button>`).join('')}</div>
+      ${seg.produtos ? `<label class="check"><input type="checkbox" id="bv-imp" ${catalogoVazio ? 'checked' : ''}> Adicionar o catálogo pronto de ${esc(seg.nome)} (${seg.produtos} produtos com preços sugeridos)</label>` : ''}
+      <p class="dica">Dá para trocar tudo isso depois em Ajustes.</p>
+      <div class="linha" style="max-width:520px;margin-top:1rem"><button class="bt grande" id="bv-volta">Voltar</button><button class="bt primario grande" id="bv-ok">Começar a vender</button></div>
+    </div>`;
+    $$('.modo', el).forEach((b) => b.addEventListener('click', () => { modo = b.dataset.m; $$('.modo', el).forEach((x) => x.classList.toggle('ativo', x === b)); }));
+    $('#bv-volta', el).addEventListener('click', passo1);
+    $('#bv-ok', el).addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = await api('loja/configurar', { metodo: 'POST', corpo: { segmento: ramo, modo_tela: modo, importar_catalogo: !!$('#bv-imp', el)?.checked } });
+        S.loja = r.loja; guardar('vendai_sessao', { ...ler('vendai_sessao', {}), loja: r.loja });
+        localStorage.removeItem('vendai_visao_pdv');
+        el.remove();
+        location.hash = '#vender';
+        montarPainel();
+        toast(r.importados ? `Pronto! ${r.importados} produtos adicionados. Revise os preços em Produtos.` : 'Pronto! Tela ajustada para o seu ramo.', 'ok');
+      } catch (err) { toast(err.message, 'erro'); e.target.disabled = false; }
+    });
+  };
+  passo1();
 }
 
 function atualizarTopo() {
@@ -477,11 +556,13 @@ async function telaVender(tela) {
     <div class="pdv">
       <div>
         <div id="aviso-caixa"></div>
-        <div class="pdv-busca">
-          <input class="entrada" id="busca" placeholder="Buscar produto ou ler código de barras" autocomplete="off" value="${esc(S.busca)}">
+        <div class="pdv-topo">
+          <input class="entrada" id="busca" placeholder="${modoTela() === 'balcao' ? 'Leia o código de barras ou digite o nome' : 'Buscar produto ou ler código de barras'}" autocomplete="off" value="${esc(S.busca)}">
+          <div class="alternar-visao" title="Ver produtos em grade ou lista"><button data-v="grade" class="${visaoPDV() === 'grade' ? 'ativo' : ''}">▦</button><button data-v="lista" class="${visaoPDV() === 'lista' ? 'ativo' : ''}">☰</button></div>
         </div>
+        ${modoTela() === 'balcao' ? '<div class="dica-leitor">Dica: para várias unidades, digite a quantidade, um asterisco e o código. Ex.: <strong>3*7891234567890</strong></div>' : ''}
         <div class="chips" id="chips"></div>
-        <div class="produtos-grade" id="grade"></div>
+        <div id="grade"></div>
       </div>
       <div class="cartao carrinho" id="carrinho"></div>
     </div>
@@ -491,19 +572,32 @@ async function telaVender(tela) {
   busca.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const v = busca.value.trim();
+    let v = busca.value.trim();
     if (!v) return;
+    // "3*código" ou "1,5*código" = quantidade antes do código
+    let qtd = null;
+    const m = v.match(/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/);
+    if (m) { qtd = lerNum(m[1]); v = m[2].trim(); }
     const porCodigo = S.produtos.find((p) => p.codigo_barras && p.codigo_barras === v);
-    const lista = filtrarProdutos();
+    const t = v.toLowerCase();
+    const lista = m ? S.produtos.filter((p) => p.nome.toLowerCase().includes(t)) : filtrarProdutos();
     const alvo = porCodigo || (lista.length === 1 ? lista[0] : null);
-    if (alvo) { adicionarProduto(alvo); busca.value = ''; S.busca = ''; desenharGrade(); }
+    if (alvo) { adicionarProduto(alvo, qtd); busca.value = ''; S.busca = ''; desenharGrade(); }
     else if (!lista.length) toast('Nenhum produto encontrado.', 'erro');
   });
+  $$('.alternar-visao button', tela).forEach((b) => b.addEventListener('click', () => {
+    guardar('vendai_visao_pdv', b.dataset.v);
+    $$('.alternar-visao button', tela).forEach((x) => x.classList.toggle('ativo', x === b));
+    desenharGrade();
+  }));
   $('#ver-carrinho').addEventListener('click', () => $('#carrinho').scrollIntoView({ behavior: 'smooth' }));
   desenharChips(); desenharGrade(); desenharCarrinho();
   if (matchMedia('(min-width: 1061px)').matches) busca.focus();
   await atualizarCaixa();
 }
+
+const modoTela = () => S.loja?.modo_tela || 'cardapio';
+const visaoPDV = () => ler('vendai_visao_pdv', null) || (modoTela() === 'balcao' ? 'lista' : 'grade');
 
 async function atualizarCaixa() {
   if (S.online) {
@@ -541,6 +635,18 @@ function desenharGrade() {
       ${gestao() ? '<br><a href="#produtos">Cadastrar produtos</a>' : ''}</div>`;
     return;
   }
+  if (visaoPDV() === 'lista') {
+    el.className = 'produtos-lista';
+    el.innerHTML = lista.slice(0, 300).map((p) => {
+      const baixo = p.controla_estoque && p.estoque <= p.estoque_minimo;
+      return `<button class="linha-prod" data-id="${p.id}"><span><span class="n">${esc(p.nome)}</span><br><span class="c">${esc(p.codigo_barras || nomeCat(p.categoria_id))}</span></span>
+        <span class="c" style="${baixo ? 'color:var(--vermelho);font-weight:700' : ''}">${p.controla_estoque ? fmtQtd(p.estoque, p.unidade) : ''}</span>
+        <span class="p">${brl(p.preco)}<span class="c"> /${SIGLA[p.unidade] || p.unidade}</span></span></button>`;
+    }).join('');
+    $$('.linha-prod', el).forEach((b) => b.addEventListener('click', () => adicionarProduto(S.produtos.find((p) => p.id === Number(b.dataset.id)))));
+    return;
+  }
+  el.className = 'produtos-grade';
   el.innerHTML = lista.slice(0, 300).map((p) => {
     const baixo = p.controla_estoque && p.estoque <= p.estoque_minimo;
     return `<button class="produto-bloco" data-id="${p.id}">${imgProduto(p)}
@@ -551,25 +657,31 @@ function desenharGrade() {
   $$('.produto-bloco', el).forEach((b) => b.addEventListener('click', () => adicionarProduto(S.produtos.find((p) => p.id === Number(b.dataset.id)))));
 }
 
-function adicionarProduto(p) {
+function adicionarProduto(p, qtd = null) {
   if (!p) return;
-  if (fracionada(p.unidade) || (p.adicionais && p.adicionais.length)) { modalItem(p); return; }
+  const temAdic = p.adicionais && p.adicionais.length;
+  if (!(qtd > 0) && (fracionada(p.unidade) || temAdic)) { modalItem(p); return; }
+  if (qtd > 0 && temAdic && modoTela() === 'cardapio') { modalItem(p); return; }
+  const q = qtd > 0 ? (fracionada(p.unidade) ? n3(qtd) : Math.round(qtd)) : 1;
   const existente = S.carrinho.find((i) => i.produto_id === p.id && !i.adicionais.length && !i.observacao);
-  if (existente) existente.quantidade += 1;
-  else S.carrinho.push({ chave: uuid(), produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: p.preco, quantidade: 1, adicionais: [], observacao: '' });
+  if (existente) existente.quantidade = n3(existente.quantidade + q);
+  else S.carrinho.push({ chave: uuid(), produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: p.preco, quantidade: q, adicionais: [], observacao: '' });
   desenharCarrinho();
+  if (modoTela() === 'balcao') setTimeout(() => $('#busca')?.focus(), 30);
 }
 
 function precoComAdicionais(p, idx) { return n2(p.preco + idx.reduce((s, i) => s + (p.adicionais[i]?.preco || 0), 0)); }
 
 function modalItem(p, item) {
   const frac = fracionada(p.unidade);
+  const pesoGrande = frac && modoTela() === 'balanca';
   const sel = new Set(item ? item.adicionais : []);
   modal({
     titulo: p.nome,
     corpo: `<p class="suave">${brl(p.preco)} por ${UNIDADES[p.unidade]?.nome.toLowerCase() || p.unidade}</p>
       <label class="campo"><span>Quantidade ${frac ? `(${SIGLA[p.unidade]})` : ''}</span>
-        <input class="entrada" id="mi-q" inputmode="decimal" value="${item ? String(item.quantidade).replace('.', ',') : (frac ? '' : '1')}" autofocus placeholder="${frac ? 'Ex.: 1,250' : '1'}"></label>
+        <input class="entrada ${pesoGrande ? 'qtd-grande' : ''}" id="mi-q" inputmode="decimal" value="${item ? String(item.quantidade).replace('.', ',') : (frac ? '' : '1')}" autofocus placeholder="${frac ? 'Ex.: 1,250' : '1'}"></label>
+      ${pesoGrande ? `<div class="teclado-peso">${['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫'].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>` : ''}
       ${p.adicionais?.length ? `<h3 style="margin-top:.5rem">Adicionais</h3>${p.adicionais.map((a, i) => `<label class="check"><input type="checkbox" value="${i}" ${sel.has(i) ? 'checked' : ''}> ${esc(a.nome)} <span class="suave">+ ${brl(a.preco)}</span></label>`).join('')}` : ''}
       <label class="campo"><span>Observação</span><input class="entrada" id="mi-obs" maxlength="140" value="${esc(item?.observacao || '')}" placeholder="Opcional"></label>
       <div class="totais"><div class="lin"><span>Total do item</span><strong id="mi-total">—</strong></div></div>`,
@@ -594,6 +706,13 @@ function modalItem(p, item) {
         $('#mi-total', m).textContent = q > 0 ? brl(precoComAdicionais(p, adic) * q) : '—';
       };
       m.addEventListener('input', calc); calc();
+      $$('.teclado-peso button', m).forEach((b) => b.addEventListener('click', () => {
+        const inp = $('#mi-q', m); const k = b.dataset.k;
+        if (k === '⌫') inp.value = inp.value.slice(0, -1);
+        else if (k === ',') { if (!inp.value.includes(',')) inp.value = (inp.value || '0') + ','; }
+        else inp.value += k;
+        calc();
+      }));
       $('#mi-q', m).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-b="1"]', m).click(); });
     },
   });
@@ -609,6 +728,7 @@ function desenharCarrinho() {
   el.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Venda atual</h3>
       ${qtdItens ? '<button class="bt fantasma mini" id="limpar">Limpar</button>' : ''}</div>
+    ${modoTela() === 'cardapio' ? `<div class="cliente-venda"><input class="entrada" id="cli-venda" placeholder="Nome do cliente ou mesa (opcional)" maxlength="80" value="${esc(S.clienteVenda || '')}"></div>` : ''}
     <div class="itens">${qtdItens ? S.carrinho.map((i) => {
       const p = S.produtos.find((x) => x.id === i.produto_id);
       const ad = i.adicionais.length && p ? i.adicionais.map((x) => p.adicionais[x]?.nome).filter(Boolean).join(', ') : '';
@@ -629,6 +749,7 @@ function desenharCarrinho() {
   $('#limpar')?.addEventListener('click', async () => { if (await confirmar('Limpar todos os itens desta venda?', { sim: 'Limpar', perigo: true })) { S.carrinho = []; S.desconto = 0; desenharCarrinho(); } });
   $('#desc').addEventListener('click', (e) => { e.preventDefault(); if (qtdItens) modalDesconto(); });
   $('#finalizar').addEventListener('click', finalizarVenda);
+  $('#cli-venda')?.addEventListener('input', (e) => { S.clienteVenda = e.target.value; });
   $$('.item-carrinho', el).forEach((linha) => linha.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     const item = S.carrinho.find((i) => i.chave === linha.dataset.k);
@@ -674,7 +795,7 @@ function finalizarVenda() {
         <div class="linha" style="margin-bottom:.8rem">${[total, 20, 50, 100, 200].filter((v, i) => i === 0 || v > total).slice(0, 4).map((v, i) => `<button type="button" class="bt mini" data-v="${v}">${i === 0 ? 'Valor exato' : brl(v)}</button>`).join('')}</div>
         <p>Troco: <span class="troco" id="pg-troco">${brl(0)}</span></p>
       </div>
-      <label class="campo"><span>Nome do cliente (opcional)</span><input class="entrada" id="pg-cliente" maxlength="80"></label>`,
+      <label class="campo"><span>Nome do cliente (opcional)</span><input class="entrada" id="pg-cliente" maxlength="80" value="${esc(S.clienteVenda || '')}"></label>`,
     botoes: [{ texto: 'Voltar' }, {
       texto: 'Confirmar venda', classe: 'verde grande', acao: async (m) => {
         const recebido = forma === 'dinheiro' ? (lerNum($('#pg-valor', m).value) || total) : total;
@@ -716,7 +837,7 @@ async function registrarVenda({ forma, recebido, cliente }) {
   }
   // baixa visual do estoque (o servidor faz a baixa real)
   for (const i of S.carrinho) { const p = S.produtos.find((x) => x.id === i.produto_id); if (p?.controla_estoque) p.estoque = n3(p.estoque - i.quantidade); }
-  S.carrinho = []; S.desconto = 0;
+  S.carrinho = []; S.desconto = 0; S.clienteVenda = '';
   desenharCarrinho(); desenharGrade(); atualizarTopo();
   const troco = forma === 'dinheiro' ? n2(recebido - copia.total) : 0;
   setTimeout(() => modal({
@@ -1315,6 +1436,9 @@ async function telaAjustes(tela) {
       <p>Compartilhe este link no Instagram, WhatsApp ou num QR code no balcão:</p>
       <div class="linha" style="align-items:center"><input class="entrada" readonly value="${esc(link)}" style="flex:3" id="aj-link">
         <button class="bt" id="aj-copiar" style="flex:0 0 auto">Copiar</button><a class="bt primario" href="${esc(link)}" target="_blank" style="flex:0 0 auto">Abrir</a></div></div>
+    ${dono() ? `<div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div><h3 style="margin:0">🧭 Ramo de atendimento</h3><p class="suave" style="margin:.3rem 0 0" id="aj-ramo">…</p></div>
+      <button class="bt" id="aj-trocar-ramo">Trocar ramo ou tela do caixa</button></div></div>` : ''}
     ${dono() ? `<div class="cartao"><h3>🏪 Dados da loja</h3><form id="f-loja">
       <div class="linha"><label class="campo"><span>Nome da loja</span><input class="entrada" name="nome" value="${esc(l.nome)}" maxlength="80" required></label>
         <label class="campo"><span>Endereço online</span><div class="prefixo"><span class="pre">${esc(location.host)}/</span><input class="entrada" name="slug" value="${esc(l.slug)}" maxlength="40"></div></label></div>
@@ -1344,7 +1468,7 @@ async function telaAjustes(tela) {
         <label class="campo"><span>Nova senha (opcional)</span><input class="entrada" type="password" name="senha_nova" minlength="8" autocomplete="new-password"></label>
         <label class="campo"><span>Novo PIN (opcional)</span><input class="entrada" type="password" name="pin_novo" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
         <button class="bt">Atualizar acesso</button></form></div>
-    <div class="assinatura" style="margin-top:1.5rem">uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"> · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a></div>`;
+    <div class="assinatura" style="margin-top:1.5rem">uma solução ${logoTak()} · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a> · ${botaoTema()}</div>`;
   $('#aj-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado!', 'ok'); } catch { $('#aj-link').select(); } });
   $('#f-conta').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
@@ -1355,6 +1479,11 @@ async function telaAjustes(tela) {
     } catch (err) { toast(err.message, 'erro'); }
   });
   if (!dono()) return;
+  $('#aj-trocar-ramo').addEventListener('click', () => mostrarBoasVindas(false));
+  carregarSegmentos().then((ss) => {
+    const seg = ss.find((x) => x.id === l.segmento);
+    $('#aj-ramo').textContent = `${seg ? `${seg.icone} ${seg.nome}` : 'Não definido'} · tela do caixa: ${MODOS[l.modo_tela]?.n || 'Cardápio'}`;
+  }).catch(() => {});
   let logo = l.logo;
   const desenharLogo = () => { $('#aj-logo').style.backgroundImage = logo ? `url('${logo}')` : ''; };
   desenharLogo();

@@ -12,10 +12,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>try{if(localStorage.getItem('vendai_tema')==='escuro'){document.documentElement.dataset.tema='escuro';document.querySelector('meta[name=theme-color]').content='#0e1014'}}catch(e){}</script>
   <link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
-  <div id="app"><div class="vazio" style="padding-top:30vh"><img src="/img/vendai-logo.png" alt="VendAI" style="height:56px"><p>Carregando…</p></div></div>
+  <div id="app"><div class="vazio" style="padding-top:30vh"><img src="/img/vendai-logo.png" alt="VendAI" class="so-claro" style="height:56px"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="so-escuro" style="height:56px"><p>Carregando…</p></div></div>
   <div id="toasts"></div>
   <div id="cupom"></div>
   <script src="/app.js"></script>

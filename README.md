@@ -10,7 +10,10 @@ material de construção, pet shop, loja de roupas e outros. Uma solução **TAK
 
 | Área | Recursos |
 |---|---|
-| Cadastro | **Só por convite** (link de uso único, válido por 7 dias, gerado na aba Plataforma). Escolha do segmento (15 opções) com catálogo pronto. Endereço próprio da loja. |
+| Cadastro | **Só por convite** (link de uso único, válido por 7 dias, gerado na aba Plataforma): dados da loja e de acesso. |
+| Primeiro login | O dono escolhe o **ramo de atendimento** (15 opções em 5 grupos), o **modo da tela do caixa** e se quer o catálogo pronto. Dá para trocar em Ajustes. |
+| Modos do caixa | **Cardápio** (botões grandes, adicionais, nome do cliente/mesa) · **Balança** (teclado grande para o peso) · **Balcão** (lista compacta, leitor sempre pronto, `3*código` para quantidade). Grade ou lista pode ser trocada no próprio caixa. |
+| Tema | Claro (padrão, branco e laranja) ou escuro, com botão no rodapé. A escolha fica salva no aparelho. |
 | Plataforma | Aba do administrador TAK Dev (`tmlopes`): gerar e cancelar convites, ver todas as lojas, produtos e vendas. |
 | Produtos | Venda por unidade, kg, g, L, m, m², m³, fardo, saco, milheiro… Preço, custo, código de barras, foto, adicionais (ex.: bacon, borda), mostrar ou não na loja online. Importar catálogo de outro segmento. |
 | Estoque | Entrada (com custo), perda e contagem. Baixa automática na venda, devolução no cancelamento, histórico por produto, aviso de estoque mínimo. O controle liga sozinho na primeira entrada. |

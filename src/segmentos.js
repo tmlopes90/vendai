@@ -254,9 +254,23 @@ export const SEGMENTOS = [
   },
 ];
 
+// Grupo (para a tela de boas-vindas) e modo da tela do caixa recomendado para cada ramo.
+//  cardapio: botões grandes com foto | balanca: peso primeiro, com teclado | balcao: leitor de código e lista
+const PERFIL = {
+  lanchonete: ['alimentacao', 'cardapio'], pizzaria: ['alimentacao', 'cardapio'], acaiteria: ['alimentacao', 'cardapio'],
+  restaurante: ['alimentacao', 'cardapio'], padaria: ['alimentacao', 'cardapio'],
+  hortifruti: ['peso', 'balanca'], acougue: ['peso', 'balanca'],
+  mercearia: ['varejo', 'balcao'], distribuidora: ['varejo', 'balcao'], pet_shop: ['varejo', 'balcao'],
+  moda: ['varejo', 'balcao'], cosmeticos: ['varejo', 'balcao'], papelaria: ['varejo', 'balcao'],
+  material_construcao: ['construcao', 'balcao'], outro: ['outro', 'cardapio'],
+};
+export const MODOS_TELA = ['cardapio', 'balanca', 'balcao'];
+export const modoPadrao = (id) => (PERFIL[id] || PERFIL.outro)[1];
+
 export function listaSegmentos() {
   return SEGMENTOS.map((s) => ({
     id: s.id, nome: s.nome, icone: s.icone, descricao: s.descricao,
+    grupo: (PERFIL[s.id] || PERFIL.outro)[0], modo: modoPadrao(s.id),
     produtos: s.categorias.reduce((n, c) => n + c.produtos.length, 0),
   }));
 }

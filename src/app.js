@@ -13,7 +13,7 @@ import {
   gerarHash, conferirHash, sha256, tokenAleatorio, lerCookie, cookieSessao, criarSessao,
   verificarBloqueio, registrarTentativa, limparTentativas, COOKIE, SESSAO_HORAS, INATIVIDADE_MIN, ITERACOES_PIN,
 } from './auth.js';
-import { listaSegmentos, segmentoPorId } from './segmentos.js';
+import { listaSegmentos, segmentoPorId, MODOS_TELA, modoPadrao } from './segmentos.js';
 import { periodo, relatorioVendas, estoqueBaixo } from './relatorios.js';
 import { perguntarIA, usoHoje, configIA } from './ia.js';
 
@@ -102,7 +102,7 @@ function lojaPublica(l) {
     id: l.id, slug: l.slug, nome: l.nome, segmento: l.segmento, whatsapp: l.whatsapp, endereco: l.endereco,
     cidade: l.cidade, logo: l.logo, cor: l.cor, aceita_pedidos: !!l.aceita_pedidos, faz_entrega: !!l.faz_entrega,
     faz_retirada: !!l.faz_retirada, taxa_entrega: l.taxa_entrega, pedido_minimo: l.pedido_minimo, horario: l.horario,
-    fuso_minutos: l.fuso_minutos,
+    fuso_minutos: l.fuso_minutos, configurada: !!l.configurada, modo_tela: l.modo_tela || 'cardapio',
   };
 }
 
@@ -182,11 +182,10 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
   }
   const lojaNome = txt(b.loja_nome, 80);
   const slug = slugify(b.slug || lojaNome);
-  const segmento = segmentoPorId(b.segmento);
+  const segmento = segmentoPorId(b.segmento) || segmentoPorId('outro'); // o ramo é escolhido no primeiro login
   const nome = txt(b.nome, 80);
   const email = txt(b.email, 120).toLowerCase();
   if (lojaNome.length < 2) erro(400, 'Informe o nome da loja.');
-  if (!segmento) erro(400, 'Escolha o segmento da loja.');
   if (slug.length < 3 || SLUGS_RESERVADOS.has(slug)) erro(400, 'Escolha outro endereço para a loja.');
   if (nome.length < 2) erro(400, 'Informe seu nome.');
   if (!emailValido(email)) erro(400, 'E-mail inválido.');
@@ -201,8 +200,8 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
   if (!reserva.meta.changes) erro(409, 'Este convite acabou de ser usado.');
   const whatsapp = soDigitos(b.whatsapp).slice(0, 13);
   const rl = await exec(ctx.db,
-    `INSERT INTO lojas (slug, nome, segmento, whatsapp, cidade, criado_em) VALUES (?,?,?,?,?,?)`,
-    slug, lojaNome, segmento.id, whatsapp || null, txt(b.cidade, 80) || null, t);
+    `INSERT INTO lojas (slug, nome, segmento, whatsapp, cidade, configurada, modo_tela, criado_em) VALUES (?,?,?,?,?,?,?,?)`,
+    slug, lojaNome, segmento.id, whatsapp || null, txt(b.cidade, 80) || null, b.segmento ? 1 : 0, modoPadrao(segmento.id), t);
   const lojaId = rl.meta.last_row_id;
   const senha = await gerarHash(b.senha);
   const pin = await gerarHash(String(b.pin), ITERACOES_PIN);
@@ -211,7 +210,7 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
      VALUES (?,?,?,?,?,?,?,'dono',?)`,
     lojaId, nome, email, senha.hash, senha.salt, pin.hash, pin.salt, t);
   await exec(ctx.db, 'UPDATE convites SET loja_id = ? WHERE id = ?', lojaId, convite.id);
-  const importados = b.importar_catalogo === false ? 0 : await importarCatalogo(ctx.db, lojaId, segmento.id);
+  const importados = b.segmento && b.importar_catalogo ? await importarCatalogo(ctx.db, lojaId, segmento.id) : 0;
   const token = await criarSessao(ctx.db, { id: ru.meta.last_row_id, loja_id: lojaId });
   ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
   return { ok: true, slug, importados };
@@ -358,6 +357,16 @@ rota('PUT', 'loja', DONO, async (ctx) => {
     r2(num(b.pedido_minimo, { min: 0, max: 100000, padrao: l.pedido_minimo })),
     txt(b.horario ?? l.horario, 200) || null, l.id);
   return lojaPublica(await lojaDaSessao(ctx));
+});
+
+// Escolha do ramo de atendimento (primeiro login do dono, ou troca em Ajustes)
+rota('POST', 'loja/configurar', DONO, async (ctx) => {
+  const seg = segmentoPorId(ctx.body.segmento);
+  if (!seg) erro(400, 'Escolha o ramo de atendimento.');
+  const modo = MODOS_TELA.includes(ctx.body.modo_tela) ? ctx.body.modo_tela : modoPadrao(seg.id);
+  await exec(ctx.db, 'UPDATE lojas SET segmento = ?, modo_tela = ?, configurada = 1 WHERE id = ?', seg.id, modo, ctx.sessao.loja_id);
+  const importados = ctx.body.importar_catalogo ? await importarCatalogo(ctx.db, ctx.sessao.loja_id, seg.id) : 0;
+  return { loja: lojaPublica(await lojaDaSessao(ctx)), importados };
 });
 
 rota('GET', 'usuarios', DONO, async (ctx) => ({

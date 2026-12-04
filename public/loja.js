@@ -82,7 +82,7 @@ function desenhar() {
         <div class="chips" id="chips"></div>
       </div>
       <div id="lista"></div>
-      <div class="loja-rodape assinatura">Loja criada com <a href="/" title="VendAI"><img src="/img/vendai-logo.png" alt="VendAI" style="height:20px;vertical-align:middle"></a> · uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"></div>
+      <div class="loja-rodape assinatura">Loja criada com <a href="/" title="VendAI"><img src="/img/vendai-logo.png" alt="VendAI" class="so-claro" style="height:20px;vertical-align:middle"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="so-escuro" style="height:20px;vertical-align:middle"></a> · uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev so-claro"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="logo-takdev so-escuro"> · <button type="button" class="bt mini fantasma bt-tema" data-tema-bt></button></div>
     </div>
     <div class="barra-carrinho oculto" id="barra"><button class="bt grande" id="abrir-carrinho"></button></div>`;
   $('#busca').addEventListener('input', (e) => { L.busca = e.target.value; desenharLista(); });
@@ -261,4 +261,14 @@ async function enviarPedido(m, entrega, forma) {
   }), 30);
 }
 
-iniciar();
+// tema claro/escuro (botão no rodapé)
+function aplicarTema(tema) {
+  if (tema === 'escuro') document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
+  try { localStorage.setItem('vendai_tema', tema); } catch { /* sem armazenamento */ }
+  document.querySelectorAll('[data-tema-bt]').forEach((b) => { b.textContent = tema === 'escuro' ? '☀️ Tema claro' : '🌙 Tema escuro'; });
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tema-bt]')) aplicarTema(document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro');
+});
+
+iniciar().then(() => aplicarTema(document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro'));
