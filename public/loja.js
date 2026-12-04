@@ -82,7 +82,7 @@ function desenhar() {
         <div class="chips" id="chips"></div>
       </div>
       <div id="lista"></div>
-      <div class="loja-rodape">Loja criada com <span class="marca escura">Vend<b>AI</b></span></div>
+      <div class="loja-rodape assinatura">Loja criada com <a href="/" title="VendAI"><img src="/img/vendai-logo.png" alt="VendAI" style="height:20px;vertical-align:middle"></a> · uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"></div>
     </div>
     <div class="barra-carrinho oculto" id="barra"><button class="bt grande" id="abrir-carrinho"></button></div>`;
   $('#busca').addEventListener('input', (e) => { L.busca = e.target.value; desenharLista(); });

@@ -200,14 +200,14 @@ function mostrarBloqueio() {
   const el = document.createElement('div');
   el.className = 'tela-bloqueio';
   el.innerHTML = `<div class="caixa-pin">
-    <span class="marca">Vend<b>AI</b></span>
+    <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
     <p style="margin:1.2rem 0 .2rem;font-weight:700">Tela bloqueada</p>
     <p class="pequeno" style="color:#9ca3af;margin:0">${esc(S.usuario.nome)} · digite seu PIN</p>
     <div class="pin-pontos">${'<span></span>'.repeat(6)}</div>
     <p class="pequeno" id="pin-msg" style="color:#fca5a5;min-height:1.2em"></p>
     <div class="teclado">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join('')}
-      <button data-x="apagar">⌫</button><button data-n="0">0</button><button data-x="ok" style="background:var(--laranja)">OK</button>
+      <button data-x="apagar">⌫</button><button data-n="0">0</button><button data-x="ok" style="background:var(--laranja);color:#fff;border-color:var(--laranja)">OK</button>
     </div>
     <button class="bt fantasma" id="pin-sair" style="color:#9ca3af;margin-top:1.2rem">Entrar com outro usuário</button>
   </div>`;
@@ -261,7 +261,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
   document.title = 'Vendaí — Controle de vendas';
   $('#app').innerHTML = `<div class="tela-entrada">
     <section class="entrada-lado">
-      <span class="marca">Vend<b>AI</b></span>
+      <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
       <h1>Venda, controle o estoque e receba pedidos online num só lugar.</h1>
       <p>Escolha o tipo do seu negócio e comece com um catálogo pronto. Funciona para lanchonete, mercado, hortifruti, material de construção, pet shop, loja de roupas e muito mais.</p>
       <ul>
@@ -270,7 +270,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
         <li>Cardápio ou loja online com pedido pelo WhatsApp</li>
         <li>Relatórios com assistente de inteligência artificial</li>
       </ul>
-      <span class="rodape">Vendaí · uma solução TAK Dev</span>
+      <span class="rodape assinatura">uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"></span>
     </section>
     <section class="entrada-form"><div class="caixa-form">
       ${CONVITE ? `<div class="abas"><button data-aba="entrar">Entrar</button><button data-aba="criar">Criar minha loja</button></div>` : '<h2 style="margin-bottom:1rem">Entrar</h2>'}
@@ -438,7 +438,7 @@ function montarPainel() {
   document.title = `${S.loja.nome} · Vendaí`;
   $('#app').innerHTML = `
     <header class="topo">
-      <span class="marca">Vend<b>AI</b></span>
+      <img src="/img/vendai-logo.png" alt="VendAI" class="logo-vendai">
       <span class="loja-nome">${esc(S.loja.nome)}</span>
       <span class="espaco"></span>
       <span class="status-rede" id="rede"></span>
@@ -446,7 +446,7 @@ function montarPainel() {
       <button class="bt" id="bt-sair" title="Sair"><span class="so-desktop">${esc(S.usuario.nome.split(' ')[0])} ·&nbsp;</span>Sair</button>
     </header>
     <div class="casca">
-      <nav class="menu" id="menu"></nav>
+      <nav class="menu"><div id="menu"></div><div class="menu-rodape"><img src="/img/takdev-logo.png" alt="TAK Dev"></div></nav>
       <main class="conteudo" id="tela"></main>
     </div>`;
   $('#menu').innerHTML = TELAS.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
@@ -1368,7 +1368,7 @@ async function telaAjustes(tela) {
         <label class="campo"><span>Nova senha (opcional)</span><input class="entrada" type="password" name="senha_nova" minlength="8" autocomplete="new-password"></label>
         <label class="campo"><span>Novo PIN (opcional)</span><input class="entrada" type="password" name="pin_novo" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
         <button class="bt">Atualizar acesso</button></form></div>
-    <p class="suave pequeno" style="text-align:center;margin-top:1.5rem">Vendaí · uma solução <strong>TAK Dev</strong> · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a></p>`;
+    <div class="assinatura" style="margin-top:1.5rem">uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev"> · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a></div>`;
   $('#aj-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado!', 'ok'); } catch { $('#aj-link').select(); } });
   $('#f-conta').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
