@@ -1,0 +1,33 @@
+/* Loja pública (cardápio / catálogo online) */
+.pagina-loja { --cor: #ff6b1a; background: #f6f6f7; padding-bottom: 90px; }
+.loja-topo { background: var(--cor); color: #fff; padding: 1.4rem 1rem 3.2rem; }
+.loja-topo .dentro { max-width: 860px; margin: 0 auto; display: flex; gap: 1rem; align-items: center; }
+.loja-logo { width: 72px; height: 72px; border-radius: 18px; background: rgba(255,255,255,.2) center/cover no-repeat; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 800; border: 3px solid rgba(255,255,255,.6); }
+.loja-topo h1 { font-size: 1.5rem; margin: 0; }
+.loja-topo .info { opacity: .92; font-size: .88rem; margin-top: .25rem; }
+.loja-corpo { max-width: 860px; margin: -2rem auto 0; padding: 0 .75rem; }
+.loja-barra { background: #fff; border-radius: 14px; box-shadow: var(--sombra); padding: .75rem; position: sticky; top: .5rem; z-index: 10; }
+.loja-barra .chips { margin: .6rem 0 0; padding-bottom: .1rem; }
+.loja-barra .chip.ativo { background: var(--cor); border-color: var(--cor); }
+.secao-cat { margin-top: 1.2rem; }
+.secao-cat h2 { font-size: 1.1rem; margin: 0 0 .6rem .2rem; }
+.item-loja { background: #fff; border-radius: 14px; box-shadow: var(--sombra); display: flex; gap: .8rem; padding: .75rem; margin-bottom: .6rem;
+  cursor: pointer; border: 2px solid transparent; transition: border-color .15s; }
+.item-loja:hover { border-color: var(--cor); }
+.item-loja.indisponivel { opacity: .5; cursor: default; }
+.item-loja .foto { width: 92px; height: 92px; border-radius: 12px; background: #f1f2f4 center/cover no-repeat; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+.item-loja .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.item-loja .nome { font-weight: 700; }
+.item-loja .desc { font-size: .84rem; color: var(--suave); margin-top: .15rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.item-loja .preco { margin-top: auto; font-weight: 800; padding-top: .3rem; }
+.item-loja .qtd-no-carrinho { background: var(--cor); color: #fff; border-radius: 999px; padding: .1rem .55rem; font-size: .78rem; font-weight: 800; align-self: flex-start; }
+.barra-carrinho { position: fixed; left: 0; right: 0; bottom: 0; padding: .75rem; z-index: 40; background: linear-gradient(transparent, rgba(246,246,247,.95) 30%); }
+.barra-carrinho .bt { max-width: 860px; margin: 0 auto; display: flex; width: 100%; justify-content: space-between; background: var(--cor); border-color: var(--cor); color: #fff; }
+.pagina-loja .bt.primario { background: var(--cor); border-color: var(--cor); }
+.pagina-loja .forma.ativo, .pagina-loja .segmento.ativo { border-color: var(--cor); }
+.pagina-loja .entrada:focus { border-color: var(--cor); }
+.opcao-entrega { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: 1rem; }
+.loja-rodape { text-align: center; color: var(--suave); font-size: .8rem; margin: 2rem 0 1rem; }
+.loja-rodape .marca { font-size: .95rem; }
+.fechada { background: #fff; border-radius: 14px; padding: 1rem; margin-top: 1rem; text-align: center; box-shadow: var(--sombra); }
