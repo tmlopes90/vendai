@@ -277,8 +277,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
       ${mensagem ? `<div class="aviso">${esc(mensagem)}</div>` : ''}
       <div id="form-entrada"></div>
       ${CONVITE ? '' : `<p class="suave pequeno" style="margin-top:1.5rem;text-align:center">Quer usar o Vendaí na sua loja?<br>
-        <a href="https://wa.me/5567976011298?text=${encodeURIComponent('Olá! Quero conhecer o Vendaí para a minha loja.')}" target="_blank">Fale com a TAK Dev e peça seu convite</a></p>
-        <p style="text-align:center"><a href="#" class="pequeno suave" id="lk-primeiro">Primeiro acesso do administrador</a></p>`}
+        <a href="https://wa.me/5567976011298?text=${encodeURIComponent('Olá! Quero conhecer o Vendaí para a minha loja.')}" target="_blank">Fale com a TAK Dev e peça seu convite</a></p>`}
     </div></section>
   </div>`;
   const abrir = (qual) => {
@@ -286,30 +285,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
     qual === 'criar' ? formCadastro(1) : formLogin();
   };
   $$('.abas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.aba)));
-  $('#lk-primeiro')?.addEventListener('click', (e) => { e.preventDefault(); formPrimeiroAcesso(); });
   abrir(CONVITE ? aba : 'entrar');
-}
-
-function formPrimeiroAcesso() {
-  $('#form-entrada').innerHTML = `<form id="f-setup">
-    <div class="aviso pequeno">Use apenas na primeira vez. O código de configuração é o valor da variável <strong>SETUP_TOKEN</strong> do Cloudflare.</div>
-    <label class="campo"><span>Usuário</span><input class="entrada" name="login" required autocomplete="username" autocapitalize="none" autofocus></label>
-    <label class="campo"><span>Código de configuração</span><input class="entrada" type="password" name="codigo" required autocomplete="off"></label>
-    <label class="campo"><span>Crie sua senha</span><input class="entrada" type="password" name="senha" minlength="8" required autocomplete="new-password"><div class="dica">Mínimo de 8 caracteres.</div></label>
-    <label class="campo"><span>Crie seu PIN (4 a 6 números)</span><input class="entrada" type="password" name="pin" inputmode="numeric" maxlength="6" required autocomplete="off"></label>
-    <div class="linha"><button type="button" class="bt grande" id="volta">Voltar</button><button class="bt primario grande" type="submit">Ativar acesso</button></div>
-  </form>`;
-  $('#volta').addEventListener('click', () => mostrarEntrada());
-  $('#f-setup').addEventListener('submit', async (e) => {
-    e.preventDefault(); const f = e.target;
-    try {
-      await api('primeiro-acesso', { metodo: 'POST', corpo: { login: f.login.value.trim(), codigo: f.codigo.value, senha: f.senha.value, pin: f.pin.value } });
-      const s = await api('sessao'); aplicarSessao(s);
-      guardar(`vendai_pin_${s.usuario.id}`, await hashLocal(f.pin.value));
-      location.hash = '#plataforma'; montarPainel();
-      toast('Acesso ativado! Agora apague a variável SETUP_TOKEN no Cloudflare.', 'ok');
-    } catch (err) { toast(err.message, 'erro'); }
-  });
 }
 
 function formLogin() {

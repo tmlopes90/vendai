@@ -72,16 +72,13 @@ Os dados ficam em `dev/.dados/` (banco SQLite e fotos). Para ativar a IA de verd
 | Domínio | `vendai.takdev.com.br` |
 | D1 | banco `vendai-db` → binding **`DB`** |
 | Fotos | KV `vendai-fotos` → binding **`FOTOS_KV`** (ou um bucket R2 → binding **`FOTOS`**) |
-| Variáveis | `ANTHROPIC_API_KEY` (segredo), `IA_MODELO` (opcional, padrão `claude-haiku-5-5`), `IA_LIMITE` (opcional, padrão 20 perguntas por loja por dia), `SETUP_TOKEN` (segredo, só para o primeiro acesso do administrador; apagar depois) |
+| Variáveis | `ANTHROPIC_API_KEY` (segredo), `IA_MODELO` (opcional, padrão `claude-haiku-5-5`), `IA_LIMITE` (opcional, padrão 20 perguntas por loja por dia) |
 
 Cada `git push` na `main` publica sozinho. Mudanças no banco: criar um novo arquivo em `migrations/` (ex.: `0002_...sql`) e aplicar no D1 (console do Cloudflare ou conector do Claude).
 
-## Primeiro acesso do administrador
+## Administrador
 
-O usuário `tmlopes` (loja "TAK Dev (demonstração)") é criado pela migração 0002 **sem senha**.
-1. Criar a variável secreta `SETUP_TOKEN` no Cloudflare com um código qualquer e republicar.
-2. Na tela de login, clicar em **Primeiro acesso do administrador**, informar `tmlopes`, o código, a senha e o PIN.
-3. Apagar a variável `SETUP_TOKEN` e republicar.
+O usuário `tmlopes` (loja "TAK Dev (demonstração)") é o administrador da plataforma e vê a aba **Plataforma**, onde gera os convites.
 
 ## Servidor próprio (futuro)
 

@@ -234,32 +234,6 @@ rota('POST', 'login', PUBLICO, async (ctx) => {
   return { ok: true };
 });
 
-// Primeiro acesso do administrador: define senha e PIN usando o SETUP_TOKEN do Cloudflare.
-// Só funciona enquanto o usuário ainda não tem senha. Depois, apague a variável SETUP_TOKEN.
-rota('POST', 'primeiro-acesso', PUBLICO, async (ctx) => {
-  const chave = `setup:${ctx.ip}`;
-  await verificarBloqueio(ctx.db, chave);
-  const segredo = ctx.env.SETUP_TOKEN;
-  if (!segredo) erro(404, 'O primeiro acesso não está habilitado neste servidor.');
-  const b = ctx.body;
-  const login = txt(b.login, 120).toLowerCase();
-  const confere = (await sha256(String(b.codigo || ''))) === (await sha256(segredo));
-  const u = await um(ctx.db, "SELECT * FROM usuarios WHERE (login = ? OR email = ?) AND admin_plataforma = 1 AND senha_hash = ''", login, login);
-  if (!confere || !u) {
-    await registrarTentativa(ctx.db, chave, { limite: 5, janelaMin: 15, bloqueioMin: 30 });
-    erro(403, 'Usuário ou código de configuração incorretos (ou o primeiro acesso já foi feito).');
-  }
-  validarSenha(b.senha);
-  validarPin(b.pin);
-  const s = await gerarHash(b.senha);
-  const p = await gerarHash(String(b.pin), ITERACOES_PIN);
-  await exec(ctx.db, 'UPDATE usuarios SET senha_hash = ?, senha_salt = ?, pin_hash = ?, pin_salt = ? WHERE id = ?', s.hash, s.salt, p.hash, p.salt, u.id);
-  await limparTentativas(ctx.db, chave);
-  const token = await criarSessao(ctx.db, u);
-  ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
-  return { ok: true };
-});
-
 // ---------------------------------------------------------------- administração da plataforma (TAK Dev)
 
 const DIAS_CONVITE = 7;
