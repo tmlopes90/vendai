@@ -1,4 +1,4 @@
-/* Vendaí — loja pública (cardápio / catálogo online do lojista). */
+/* VendAI — loja pública (cardápio / catálogo online do lojista). */
 'use strict';
 
 const $ = (s, el = document) => el.querySelector(s);

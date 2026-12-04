@@ -1,4 +1,4 @@
-/* Vendaí — painel do lojista (PWA, JavaScript puro). */
+/* VendAI — painel do lojista (PWA, JavaScript puro). */
 'use strict';
 
 // ============================================================ utilidades
@@ -273,7 +273,7 @@ async function sair() {
 let SEGMENTOS = [];
 let CONVITE = null;
 function mostrarEntrada(mensagem, aba = 'entrar') {
-  document.title = 'Vendaí — Controle de vendas';
+  document.title = 'VendAI by TAK Dev';
   $('#app').innerHTML = `<div class="tela-entrada">
     <section class="entrada-lado">
       ${logoVendai()}
@@ -291,8 +291,8 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
       ${CONVITE ? `<div class="abas"><button data-aba="entrar">Entrar</button><button data-aba="criar">Criar minha loja</button></div>` : '<h2 style="margin-bottom:1rem">Entrar</h2>'}
       ${mensagem ? `<div class="aviso">${esc(mensagem)}</div>` : ''}
       <div id="form-entrada"></div>
-      ${CONVITE ? '' : `<p class="suave pequeno" style="margin-top:1.5rem;text-align:center">Quer usar o Vendaí na sua loja?<br>
-        <a href="https://wa.me/5567976011298?text=${encodeURIComponent('Olá! Quero conhecer o Vendaí para a minha loja.')}" target="_blank">Fale com a TAK Dev e peça seu convite</a></p>`}
+      ${CONVITE ? '' : `<p class="suave pequeno" style="margin-top:1.5rem;text-align:center">Quer usar o VendAI na sua loja?<br>
+        <a href="https://wa.me/5567976011298?text=${encodeURIComponent('Olá! Quero conhecer o VendAI para a minha loja.')}" target="_blank">Fale com a TAK Dev e peça seu convite</a></p>`}
     </div></section>
   </div>`;
   const abrir = (qual) => {
@@ -410,7 +410,7 @@ const TELAS = [
 const telaAtual = () => { const t = location.hash.slice(1); return TELAS.some((x) => x.id === t && (!x.admin || S.usuario?.admin)) ? t : 'vender'; };
 
 function montarPainel() {
-  document.title = `${S.loja.nome} · Vendaí`;
+  document.title = 'VendAI by TAK Dev';
   $('#app').innerHTML = `
     <header class="topo">
       ${logoVendai()}
@@ -429,7 +429,7 @@ function montarPainel() {
   const telas = [...TELAS].sort((a, b) => (ordem.indexOf(a.id) + 1 || 99) - (ordem.indexOf(b.id) + 1 || 99));
   $('#menu').innerHTML = telas.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
     `<a href="#${t.id}" data-t="${t.id}"><span class="ic">${t.ic}</span><span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
-  $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do Vendaí neste aparelho?', { sim: 'Sair' })) sair(); });
+  $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do VendAI neste aparelho?', { sim: 'Sair' })) sair(); });
   $('#bt-bloq').addEventListener('click', () => { mostrarBloqueio(); if (S.online) api('bloquear', { metodo: 'POST', corpo: {} }).catch(() => {}); });
   atualizarTopo();
   carregarCatalogo().then(() => {
@@ -882,7 +882,7 @@ function imprimirCupom(v) {
     <tr><td><strong>TOTAL</strong></td><td style="text-align:right"><strong>${brl(v.total)}</strong></td></tr>
     <tr><td>${FORMAS[v.forma]?.n || ''}</td><td style="text-align:right">${v.forma === 'dinheiro' && v.recebido ? brl(v.recebido) : ''}</td></tr>
     ${v.forma === 'dinheiro' && v.recebido > v.total ? `<tr><td>Troco</td><td style="text-align:right">${brl(v.recebido - v.total)}</td></tr>` : ''}</table><hr>
-    <div class="c">NÃO É DOCUMENTO FISCAL<br>Vendaí · vendai.takdev.com.br</div>`;
+    <div class="c">NÃO É DOCUMENTO FISCAL<br>VendAI · vendai.takdev.com.br</div>`;
   window.print();
 }
 
@@ -1536,7 +1536,7 @@ function modalUsuario(u, depois) {
 
 // ============================================================ PLATAFORMA (administrador TAK Dev)
 async function telaPlataforma(tela) {
-  tela.innerHTML = `<div class="cabecalho-tela"><h2>Plataforma Vendaí</h2></div>
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Plataforma VendAI</h2></div>
     <div class="cartao"><h3>✉️ Convidar uma loja</h3>
       <p class="suave">Só quem tem convite consegue criar uma loja. O link vale por 7 dias e serve para uma única loja.</p>
       <form id="f-conv" class="linha" style="align-items:flex-end"><label class="campo" style="flex:3;margin:0"><span>Para quem é (opcional)</span><input class="entrada" name="nota" maxlength="120" placeholder="Ex.: Mercado do João — Coxim"></label>
@@ -1567,7 +1567,7 @@ async function telaPlataforma(tela) {
     try {
       const nota = e.target.nota.value.trim();
       const r = await api('admin/convites', { metodo: 'POST', corpo: { nota } });
-      const msg = `Olá! Aqui está seu convite para criar sua loja no Vendaí (controle de vendas, estoque e loja online). O link vale até ${dataHora(r.expira_em)}:\n${r.link}`;
+      const msg = `Olá! Aqui está seu convite para criar sua loja no VendAI (controle de vendas, estoque e loja online). O link vale até ${dataHora(r.expira_em)}:\n${r.link}`;
       $('#conv-novo').innerHTML = `<div class="aviso ok" style="margin-top:1rem"><strong>Convite criado.</strong> Copie agora: o link não aparece de novo.
         <div class="linha" style="margin-top:.6rem;align-items:center"><input class="entrada" readonly value="${esc(r.link)}" id="conv-link" style="flex:3">
         <button type="button" class="bt" id="conv-copiar" style="flex:0 0 auto">Copiar</button>
