@@ -37,6 +37,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html { scrollbar-gutter: stable; }
 body { font-family: var(--fonte); background: var(--fundo); color: var(--texto); font-size: 15px; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--laranja-texto); text-underline-offset: 2px; }
@@ -412,6 +413,7 @@ main.conteudo.entra > * { animation: entraTela .22s var(--sai); }
   background: repeating-linear-gradient(to top, transparent 0 46px, var(--borda) 46px 47px); }
 .grafico-vazio .circ { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; margin: 0 auto .6rem; background: var(--cartao); border: 1px solid var(--borda); color: var(--suave); }
 .grafico-vazio strong { display: block; color: var(--texto); }
+.grafico-vazio > div { background: var(--cartao); padding: .4rem 1.25rem .6rem; border-radius: 12px; }
 .barra-h { display: flex; align-items: center; gap: .6rem; margin: .55rem 0; }
 .barra-h .r { width: 120px; font-size: .85rem; font-weight: 600; flex-shrink: 0; display: flex; align-items: center; gap: .4rem; }
 .barra-h .r svg.ic-p { color: var(--suave); }
