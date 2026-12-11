@@ -1,6 +1,6 @@
 // Service worker do VendAI: guarda o app para abrir e vender mesmo sem internet.
 // Ao mudar arquivos do app, aumente a versão abaixo para os aparelhos baixarem a nova.
-const CACHE = 'vendai-v11';
+const CACHE = 'vendai-v12';
 const ARQUIVOS = [
   '/', '/index.html', '/app.js', '/icones.js', '/estilo.css', '/loja', '/loja.js', '/loja.css', '/manifest.webmanifest',
   '/icones/icone-192.png', '/icones/icone-512.png', '/icones/favicon.png', '/img/vendai-logo.png', '/img/takdev-logo.png', '/img/vendai-logo-escuro.png', '/img/takdev-logo-escuro.png',

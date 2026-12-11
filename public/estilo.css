@@ -206,7 +206,9 @@ main.conteudo.entra > * { animation: entraTela .22s var(--sai); }
   .topo { gap: .5rem; padding: .5rem .6rem; }
 }
 @media (max-width: 420px) {
-  nav.menu a { font-size: .6rem; padding: .45rem 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav.menu #menu { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+  nav.menu #menu::-webkit-scrollbar { display: none; }
+  nav.menu a { flex: 0 0 auto; min-width: 58px; font-size: .64rem; padding: .45rem .35rem; white-space: nowrap; scroll-snap-align: start; }
   .topo .status-rede { padding: .3rem .55rem; }
 }
 
