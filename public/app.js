@@ -422,7 +422,7 @@ function montarPainel() {
       <span class="espaco"></span>
       <span class="status-rede" id="rede" role="status" aria-live="polite"></span>
       <button class="bt icone" id="bt-bloq" title="Bloquear tela" aria-label="Bloquear tela">${ic('lock')}</button>
-      <button class="bt usuario" id="bt-sair" title="Sair"><span class="so-desktop" style="display:inline-flex;align-items:center;gap:.4rem">${ic('user')}<span class="nome">${esc(S.usuario.nome.split(' ')[0])}</span><span class="sep"></span></span>${ic('log-out', 'ic-p')}Sair</button>
+      <button class="bt usuario" id="bt-sair" title="Sair"><span class="so-desktop">${ic('user')}<span class="nome">${esc(S.usuario.nome.split(' ')[0])}</span><span class="sep"></span></span>${ic('log-out', 'ic-p')}Sair</button>
     </header>
     <div class="casca">
       <nav class="menu"><div id="menu"></div><div class="menu-rodape">${logoTak('', 'height:46px')}<div style="margin-top:.4rem">${botaoTema()}</div></div></nav>

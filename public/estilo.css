@@ -164,6 +164,7 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .topo .bt { min-height: 38px; padding: .35rem .7rem; }
 .topo .bt.icone { width: 38px; }
 .topo .usuario { gap: .4rem; }
+.topo .usuario .so-desktop { display: inline-flex; align-items: center; gap: .4rem; }
 .topo .usuario .nome { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topo .usuario .sep { width: 1px; height: 18px; background: var(--borda); margin: 0 .15rem; }
 
@@ -200,9 +201,13 @@ main.conteudo.entra > * { animation: entraTela .22s var(--sai); }
   nav.menu a.ativo::before { left: 25%; right: 25%; top: -.25rem; bottom: auto; width: auto; height: 3px; border-radius: 0 0 3px 3px; }
   nav.menu a .bolinha { right: 18%; top: 2px; }
   main.conteudo { padding: 1rem .75rem 5.75rem; }
-  .topo .loja-nome, .topo .so-desktop { display: none; }
+  .topo .loja-nome, .topo .so-desktop, .topo .usuario .so-desktop { display: none; }
   .logo-vendai { height: 26px; }
   .topo { gap: .5rem; padding: .5rem .6rem; }
+}
+@media (max-width: 420px) {
+  nav.menu a { font-size: .6rem; padding: .45rem 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topo .status-rede { padding: .3rem .55rem; }
 }
 
 /* ====================== PDV ====================== */
