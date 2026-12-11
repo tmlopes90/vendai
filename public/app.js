@@ -300,39 +300,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
     qual === 'criar' ? formCadastro(1) : formLogin();
   };
   $$('.abas button').forEach((b) => b.addEventListener('click', () => abrir(b.dataset.aba)));
-  if (!CONVITE) {
-    api('recuperacao').then((r) => {
-      if (!r.ativa || !$('.caixa-form')) return;
-      const p = document.createElement('p');
-      p.style.textAlign = 'center';
-      p.innerHTML = '<a href="#" class="pequeno suave" id="lk-recuperar">Recuperar acesso do administrador</a>';
-      $('.caixa-form').appendChild(p);
-      $('#lk-recuperar').addEventListener('click', (e) => { e.preventDefault(); formRecuperacao(); });
-    }).catch(() => {});
-  }
   abrir(CONVITE ? aba : 'entrar');
-}
-
-function formRecuperacao() {
-  $('#form-entrada').innerHTML = `<form id="f-rec">
-    <div class="aviso pequeno">O código de recuperação é o valor da variável <strong>SETUP_TOKEN</strong> do Cloudflare. Depois de entrar, apague essa variável.</div>
-    <label class="campo"><span>Usuário</span><input class="entrada" name="login" required autocomplete="username" autocapitalize="none" autofocus></label>
-    <label class="campo"><span>Código de recuperação</span><input class="entrada" type="password" name="codigo" required autocomplete="off"></label>
-    <label class="campo"><span>Nova senha</span><input class="entrada" type="password" name="senha" minlength="8" required autocomplete="new-password"><div class="dica">Mínimo de 8 caracteres.</div></label>
-    <label class="campo"><span>Novo PIN (4 a 6 números)</span><input class="entrada" type="password" name="pin" inputmode="numeric" maxlength="6" required autocomplete="off"></label>
-    <div class="linha"><button type="button" class="bt grande" id="volta">Voltar</button><button class="bt primario grande" type="submit">Redefinir e entrar</button></div>
-  </form>`;
-  $('#volta').addEventListener('click', () => mostrarEntrada());
-  $('#f-rec').addEventListener('submit', async (e) => {
-    e.preventDefault(); const f = e.target;
-    try {
-      await api('recuperacao', { metodo: 'POST', corpo: { login: f.login.value.trim(), codigo: f.codigo.value, senha: f.senha.value, pin: f.pin.value } });
-      const s = await api('sessao'); aplicarSessao(s);
-      guardar(`vendai_pin_${s.usuario.id}`, await hashLocal(f.pin.value));
-      location.hash = '#plataforma'; montarPainel();
-      toast('Acesso redefinido! Agora apague a variável SETUP_TOKEN no Cloudflare.', 'ok');
-    } catch (err) { toast(err.message, 'erro'); }
-  });
 }
 
 function formLogin() {

@@ -233,39 +233,6 @@ rota('POST', 'login', PUBLICO, async (ctx) => {
   return { ok: true };
 });
 
-// Recuperação de acesso do administrador da plataforma.
-// Só fica ativa enquanto existir a variável SETUP_TOKEN no Cloudflare. Fluxo:
-//   1) criar SETUP_TOKEN (segredo) e republicar; 2) usar "Recuperar acesso" no login;
-//   3) apagar SETUP_TOKEN e republicar.
-rota('GET', 'recuperacao', PUBLICO, (ctx) => ({ ativa: !!ctx.env.SETUP_TOKEN }));
-
-rota('POST', 'recuperacao', PUBLICO, async (ctx) => {
-  const chave = `recuperacao:${ctx.ip}`;
-  await verificarBloqueio(ctx.db, chave);
-  const segredo = ctx.env.SETUP_TOKEN;
-  if (!segredo) erro(404, 'A recuperação de acesso não está habilitada.');
-  const b = ctx.body;
-  const login = txt(b.login, 120).toLowerCase();
-  const confere = (await sha256(String(b.codigo || ''))) === (await sha256(segredo));
-  const u = login ? await um(ctx.db, 'SELECT * FROM usuarios WHERE (login = ? OR email = ?) AND admin_plataforma = 1 AND ativo = 1', login, login) : null;
-  if (!confere || !u) {
-    await registrarTentativa(ctx.db, chave, { limite: 5, janelaMin: 15, bloqueioMin: 30 });
-    erro(403, 'Usuário ou código de recuperação incorretos.');
-  }
-  validarSenha(b.senha);
-  validarPin(b.pin);
-  const s = await gerarHash(b.senha);
-  const p = await gerarHash(String(b.pin), ITERACOES_PIN);
-  await exec(ctx.db, 'UPDATE usuarios SET senha_hash = ?, senha_salt = ?, pin_hash = ?, pin_salt = ? WHERE id = ?', s.hash, s.salt, p.hash, p.salt, u.id);
-  await exec(ctx.db, 'DELETE FROM sessoes WHERE usuario_id = ?', u.id); // derruba sessões antigas
-  await limparTentativas(ctx.db, chave);
-  await limparTentativas(ctx.db, `login:${u.email}`);
-  if (u.login) await limparTentativas(ctx.db, `login:${u.login}`);
-  const token = await criarSessao(ctx.db, u);
-  ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
-  return { ok: true };
-});
-
 // ---------------------------------------------------------------- administração da plataforma (TAK Dev)
 
 const DIAS_CONVITE = 7;
