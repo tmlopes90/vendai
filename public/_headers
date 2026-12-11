@@ -6,3 +6,9 @@
 
 /sw.js
   Cache-Control: no-cache
+
+/*.js
+  Cache-Control: no-cache
+
+/*.css
+  Cache-Control: no-cache

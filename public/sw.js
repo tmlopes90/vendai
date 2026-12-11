@@ -1,13 +1,13 @@
 // Service worker do VendAI: guarda o app para abrir e vender mesmo sem internet.
 // Ao mudar arquivos do app, aumente a versão abaixo para os aparelhos baixarem a nova.
-const CACHE = 'vendai-v12';
+const CACHE = 'vendai-v13';
 const ARQUIVOS = [
   '/', '/index.html', '/app.js', '/icones.js', '/estilo.css', '/loja', '/loja.js', '/loja.css', '/manifest.webmanifest',
   '/icones/icone-192.png', '/icones/icone-512.png', '/icones/favicon.png', '/img/vendai-logo.png', '/img/takdev-logo.png', '/img/vendai-logo-escuro.png', '/img/takdev-logo-escuro.png',
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -33,7 +33,8 @@ self.addEventListener('fetch', (e) => {
   // páginas e arquivos: tenta a rede primeiro (versão mais nova); sem internet, usa o cache
   const ehLoja = e.request.mode === 'navigate' && url.pathname !== '/' && !url.pathname.includes('.');
   e.respondWith(
-    fetch(e.request).then((r) => {
+    // 'no-cache' confere com o servidor (resposta 304 é leve), para não misturar arquivo novo com antigo
+    fetch(e.request, { cache: 'no-cache' }).then((r) => {
       if (r.ok && !ehLoja) { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); }
       return r;
     }).catch(async () => (await caches.match(e.request)) || (await caches.match(ehLoja ? '/loja' : '/')))
