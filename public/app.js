@@ -24,12 +24,13 @@ const logoVendai = (cls = 'logo-vendai', estilo = '') =>
 const logoTak = (cls = 'logo-takdev', estilo = '') =>
   `<img src="/img/takdev-logo.png" alt="TAK Dev" class="${cls} so-claro" style="${estilo}"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="${cls} so-escuro" style="${estilo}">`;
 const temaAtual = () => (document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro');
-const botaoTema = () => `<button type="button" class="bt mini fantasma bt-tema" data-tema-bt>${temaAtual() === 'escuro' ? '☀️ Tema claro' : '🌙 Tema escuro'}</button>`;
+const rotuloTema = (t) => (t === 'escuro' ? `${ic('sun', 'ic-p')} Tema claro` : `${ic('moon', 'ic-p')} Tema escuro`);
+const botaoTema = () => `<button type="button" class="bt mini fantasma bt-tema" data-tema-bt>${rotuloTema(temaAtual())}</button>`;
 function aplicarTema(tema) {
   if (tema === 'escuro') document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
   try { localStorage.setItem('vendai_tema', tema); } catch { /* sem armazenamento */ }
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = tema === 'escuro' ? '#0e1014' : '#ffffff';
-  document.querySelectorAll('[data-tema-bt]').forEach((b) => { b.textContent = tema === 'escuro' ? '☀️ Tema claro' : '🌙 Tema escuro'; });
+  document.querySelectorAll('[data-tema-bt]').forEach((b) => { b.innerHTML = rotuloTema(tema); });
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-tema-bt]')) aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro'); });
 
@@ -46,8 +47,8 @@ const fracionada = (u) => !!UNIDADES[u]?.fracionada;
 const fmtQtd = (q, u) => `${Number(q).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${SIGLA[u] || u}`;
 
 const FORMAS = {
-  dinheiro: { n: 'Dinheiro', ic: '💵' }, pix: { n: 'Pix', ic: '⚡' }, debito: { n: 'Débito', ic: '💳' },
-  credito: { n: 'Crédito', ic: '💳' }, outro: { n: 'Outro', ic: '🧾' },
+  dinheiro: { n: 'Dinheiro', ic: 'banknote' }, pix: { n: 'Pix', ic: 'qr-code' }, debito: { n: 'Débito', ic: 'credit-card' },
+  credito: { n: 'Crédito', ic: 'credit-card' }, outro: { n: 'Outro', ic: 'receipt' },
 };
 const STATUS = {
   novo: ['Novo', 'laranja'], aceito: ['Em preparo', 'amarelo'], pronto: ['Pronto / saiu', 'verde'],
@@ -57,7 +58,9 @@ const STATUS = {
 function toast(msg, tipo = '') {
   const el = document.createElement('div');
   el.className = `toast ${tipo}`;
-  el.textContent = msg;
+  el.setAttribute('role', tipo === 'erro' ? 'alert' : 'status');
+  el.innerHTML = `${ic(tipo === 'erro' ? 'circle-alert' : tipo === 'ok' ? 'circle-check' : 'sparkles')}<span></span>`;
+  el.lastChild.textContent = msg;
   $('#toasts').appendChild(el);
   setTimeout(() => el.remove(), tipo === 'erro' ? 5000 : 3000);
 }
@@ -108,7 +111,7 @@ function modal({ titulo, corpo, botoes = [], largo = false, aoAbrir }) {
   fundo.className = 'fundo-modal';
   fundo.id = 'modal';
   fundo.innerHTML = `<div class="modal ${largo ? 'largo' : ''}" role="dialog" aria-modal="true">
-    <header><h3>${esc(titulo)}</h3><button class="bt fantasma mini" data-fechar aria-label="Fechar">✕</button></header>
+    <header><h3>${esc(titulo)}</h3><button class="bt fantasma mini icone" data-fechar aria-label="Fechar">${ic('x')}</button></header>
     <div class="corpo">${corpo}</div>
     ${botoes.length ? `<footer>${botoes.map((b, i) => `<button class="bt ${b.classe || ''}" data-b="${i}">${b.texto}</button>`).join('')}</footer>` : ''}
   </div>`;
@@ -216,13 +219,14 @@ function mostrarBloqueio() {
   el.className = 'tela-bloqueio';
   el.innerHTML = `<div class="caixa-pin">
     ${logoVendai()}
-    <p style="margin:1.2rem 0 .2rem;font-weight:700">Tela bloqueada</p>
+    <div class="cadeado">${ic('lock')}</div>
+    <p style="margin:0 0 .2rem;font-weight:700">Tela bloqueada</p>
     <p class="pequeno" style="color:#9ca3af;margin:0">${esc(S.usuario.nome)} · digite seu PIN</p>
     <div class="pin-pontos">${'<span></span>'.repeat(6)}</div>
     <p class="pequeno" id="pin-msg" style="color:#fca5a5;min-height:1.2em"></p>
     <div class="teclado">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n="${n}">${n}</button>`).join('')}
-      <button data-x="apagar">⌫</button><button data-n="0">0</button><button data-x="ok" style="background:var(--laranja);color:#fff;border-color:var(--laranja)">OK</button>
+      <button data-x="apagar">⌫</button><button data-n="0">0</button><button data-x="ok">OK</button>
     </div>
     <button class="bt fantasma" id="pin-sair" style="color:#9ca3af;margin-top:1.2rem">Entrar com outro usuário</button>
   </div>`;
@@ -280,10 +284,10 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
       <h1>Venda, controle o estoque e receba pedidos online num só lugar.</h1>
       <p>Escolha o tipo do seu negócio e comece com um catálogo pronto. Funciona para lanchonete, mercado, hortifruti, material de construção, pet shop, loja de roupas e muito mais.</p>
       <ul>
-        <li>Caixa (PDV) rápido, até sem internet</li>
-        <li>Venda por unidade, quilo, metro, m², fardo…</li>
-        <li>Cardápio ou loja online com pedido pelo WhatsApp</li>
-        <li>Relatórios com assistente de inteligência artificial</li>
+        <li>${ic('check')}Caixa (PDV) rápido, até sem internet</li>
+        <li>${ic('check')}Venda por unidade, quilo, metro, m², fardo…</li>
+        <li>${ic('check')}Cardápio ou loja online com pedido pelo WhatsApp</li>
+        <li>${ic('check')}Relatórios com assistente de inteligência artificial</li>
       </ul>
       <span class="rodape assinatura">uma solução ${logoTak()} ${botaoTema()}</span>
     </section>
@@ -330,7 +334,7 @@ async function formCadastro(passo) {
   const f = $('#form-entrada');
   const barra = `<div class="passos">${[1, 2].map((i) => `<span class="${i <= passo ? 'feito' : ''}"></span>`).join('')}</div>`;
   if (passo === 1) {
-    f.innerHTML = `${barra}${CONVITE?.nota ? `<p class="etiqueta laranja" style="margin-bottom:.6rem">Convite: ${esc(CONVITE.nota)}</p>` : ''}<h3>🏪 Sua loja</h3>
+    f.innerHTML = `${barra}${CONVITE?.nota ? `<p class="etiqueta laranja" style="margin-bottom:.6rem">Convite: ${esc(CONVITE.nota)}</p>` : ''}<h3>Sua loja</h3>
       <form id="f2">
         <label class="campo"><span>Nome da loja</span><input class="entrada" name="loja_nome" value="${esc(cad.loja_nome)}" required maxlength="80" autofocus></label>
         <label class="campo"><span>Endereço da loja online</span>
@@ -352,7 +356,7 @@ async function formCadastro(passo) {
         if (v.length < 3) return;
         try {
           const r = await api('slug-disponivel?slug=' + encodeURIComponent(v));
-          $('#slug-msg').innerHTML = r.disponivel ? `<span style="color:var(--verde)">✓ ${esc(location.host)}/${esc(r.slug)} está livre</span>`
+          $('#slug-msg').innerHTML = r.disponivel ? `<span style="color:var(--verde-texto)">${ic('check', 'ic-p')} ${esc(location.host)}/${esc(r.slug)} está livre</span>`
             : '<span style="color:var(--vermelho)">Esse endereço já está em uso. Tente outro.</span>';
         } catch { /* sem rede */ }
       }, 350);
@@ -398,14 +402,14 @@ async function formCadastro(passo) {
 
 // ============================================================ painel
 const TELAS = [
-  { id: 'vender', n: 'Vender', ic: '🛒' },
-  { id: 'pedidos', n: 'Pedidos', ic: '📲' },
-  { id: 'produtos', n: 'Produtos', ic: '📦' },
-  { id: 'caixa', n: 'Caixa', ic: '💰' },
-  { id: 'relatorios', n: 'Relatórios', ic: '📊', gestao: true },
-  { id: 'assistente', n: 'Assistente', ic: '✨', gestao: true },
-  { id: 'ajustes', n: 'Ajustes', ic: '⚙️' },
-  { id: 'plataforma', n: 'Plataforma', ic: '🛡️', admin: true },
+  { id: 'vender', n: 'Vender', ic: 'shopping-cart' },
+  { id: 'pedidos', n: 'Pedidos', ic: 'smartphone' },
+  { id: 'produtos', n: 'Produtos', ic: 'package' },
+  { id: 'caixa', n: 'Caixa', ic: 'wallet' },
+  { id: 'relatorios', n: 'Relatórios', ic: 'chart-column', gestao: true },
+  { id: 'assistente', n: 'Assistente', ic: 'sparkles', gestao: true },
+  { id: 'ajustes', n: 'Ajustes', ic: 'settings' },
+  { id: 'plataforma', n: 'Plataforma', ic: 'shield', admin: true },
 ];
 const telaAtual = () => { const t = location.hash.slice(1); return TELAS.some((x) => x.id === t && (!x.admin || S.usuario?.admin)) ? t : 'vender'; };
 
@@ -416,9 +420,9 @@ function montarPainel() {
       ${logoVendai()}
       <span class="loja-nome">${esc(S.loja.nome)}</span>
       <span class="espaco"></span>
-      <span class="status-rede" id="rede"></span>
-      <button class="bt" id="bt-bloq" title="Bloquear tela">🔒</button>
-      <button class="bt" id="bt-sair" title="Sair"><span class="so-desktop">${esc(S.usuario.nome.split(' ')[0])} ·&nbsp;</span>Sair</button>
+      <span class="status-rede" id="rede" role="status" aria-live="polite"></span>
+      <button class="bt icone" id="bt-bloq" title="Bloquear tela" aria-label="Bloquear tela">${ic('lock')}</button>
+      <button class="bt usuario" id="bt-sair" title="Sair"><span class="so-desktop" style="display:inline-flex;align-items:center;gap:.4rem">${ic('user')}<span class="nome">${esc(S.usuario.nome.split(' ')[0])}</span><span class="sep"></span></span>${ic('log-out', 'ic-p')}Sair</button>
     </header>
     <div class="casca">
       <nav class="menu"><div id="menu"></div><div class="menu-rodape">${logoTak('', 'height:46px')}<div style="margin-top:.4rem">${botaoTema()}</div></div></nav>
@@ -428,7 +432,7 @@ function montarPainel() {
   const ordem = S.loja.modo_tela === 'balcao' ? ['vender', 'produtos', 'caixa', 'pedidos'] : ['vender', 'pedidos', 'produtos', 'caixa'];
   const telas = [...TELAS].sort((a, b) => (ordem.indexOf(a.id) + 1 || 99) - (ordem.indexOf(b.id) + 1 || 99));
   $('#menu').innerHTML = telas.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
-    `<a href="#${t.id}" data-t="${t.id}"><span class="ic">${t.ic}</span><span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
+    `<a href="#${t.id}" data-t="${t.id}">${ic(t.ic)}<span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
   $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do VendAI neste aparelho?', { sim: 'Sair' })) sair(); });
   $('#bt-bloq').addEventListener('click', () => { mostrarBloqueio(); if (S.online) api('bloquear', { metodo: 'POST', corpo: {} }).catch(() => {}); });
   atualizarTopo();
@@ -442,14 +446,20 @@ function montarPainel() {
 
 // ============================================================ BOAS-VINDAS: escolha do ramo de atendimento
 const GRUPOS_RAMO = [
-  ['alimentacao', '🍔 Alimentação e delivery'], ['peso', '⚖️ Venda por peso'], ['varejo', '🛒 Varejo e balcão'],
-  ['construcao', '🧱 Construção'], ['outro', '📦 Outro'],
+  ['alimentacao', 'Alimentação e delivery'], ['peso', 'Venda por peso'], ['varejo', 'Varejo e balcão'],
+  ['construcao', 'Construção'], ['outro', 'Outro'],
 ];
 const MODOS = {
-  cardapio: { ic: '🍔', n: 'Cardápio', d: 'Botões grandes com foto, adicionais e nome do cliente ou mesa. Ideal para quem monta o pedido na hora.' },
-  balanca: { ic: '⚖️', n: 'Balança', d: 'Ao tocar no produto, abre um teclado grande para digitar o peso. Ideal para hortifruti, açougue e granel.' },
-  balcao: { ic: '🧾', n: 'Balcão', d: 'Lista compacta com leitor de código de barras sempre pronto (use 3*código para quantidade). Ideal para mercado e lojas.' },
+  cardapio: { ic: 'utensils-crossed', n: 'Cardápio', d: 'Botões grandes com foto, adicionais e nome do cliente ou mesa. Ideal para quem monta o pedido na hora.' },
+  balanca: { ic: 'scale', n: 'Balança', d: 'Ao tocar no produto, abre um teclado grande para digitar o peso. Ideal para hortifruti, açougue e granel.' },
+  balcao: { ic: 'scan-barcode', n: 'Balcão', d: 'Lista compacta com leitor de código de barras sempre pronto (use 3*código para quantidade). Ideal para mercado e lojas.' },
 };
+
+// ícone de linha de cada ramo (só visual; o emoji continua nos dados do servidor)
+const SEG_IC = { lanchonete: 'sandwich', pizzaria: 'pizza', acaiteria: 'ice-cream-bowl', restaurante: 'utensils', padaria: 'croissant',
+  mercearia: 'shopping-basket', hortifruti: 'apple', acougue: 'beef', distribuidora: 'beer', material_construcao: 'brick-wall',
+  pet_shop: 'paw-print', moda: 'shirt', cosmeticos: 'spray-can', papelaria: 'pencil', outro: 'store' };
+const icSeg = (id, cls = 'ic') => ic(SEG_IC[id] || 'store', cls);
 
 async function carregarSegmentos() {
   if (!SEGMENTOS.length) { const d = await api('segmentos'); SEGMENTOS = d.segmentos; UNIDADES = d.unidades; }
@@ -472,7 +482,7 @@ async function mostrarBoasVindas(primeira = false) {
       ${GRUPOS_RAMO.map(([g, titulo]) => {
         const lista = SEGMENTOS.filter((x) => x.grupo === g);
         return lista.length ? `<div class="grupo-ramo"><h3>${titulo}</h3><div class="segmentos">${lista.map((x) => `<button type="button" class="segmento ${ramo === x.id ? 'ativo' : ''}" data-s="${x.id}">
-          <span class="ic">${x.icone}</span><span class="n">${esc(x.nome)}</span><span class="q">${esc(x.descricao)}</span></button>`).join('')}</div></div>` : '';
+          ${icSeg(x.id)}<span class="n">${esc(x.nome)}</span><span class="q">${esc(x.descricao)}</span></button>`).join('')}</div></div>` : '';
       }).join('')}
       <button class="bt primario grande" id="bv-prox" style="margin-top:1.5rem" ${ramo ? '' : 'disabled'}>Continuar</button>
     </div>`;
@@ -488,10 +498,10 @@ async function mostrarBoasVindas(primeira = false) {
     const catalogoVazio = S.produtos.length === 0;
     el.innerHTML = `<div class="dentro">
       <div class="topo-bv">${logoVendai()}</div>
-      <h1>${seg.icone} ${esc(seg.nome)}</h1>
+      <h1>${icSeg(seg.id, 'ic-g')} ${esc(seg.nome)}</h1>
       <h3 style="margin-top:1.2rem">Como você quer a tela do caixa?</h3>
       <div class="modos">${Object.entries(MODOS).map(([k, m]) => `<button type="button" class="modo ${k === modo ? 'ativo' : ''}" data-m="${k}">
-        <span class="ic">${m.ic}</span><strong>${m.n}</strong><span>${m.d}</span>${k === seg.modo ? '<br><span class="rec">Recomendado para o seu ramo</span>' : ''}</button>`).join('')}</div>
+        ${ic(m.ic)}<strong>${m.n}</strong><span>${m.d}</span>${k === seg.modo ? '<br><span class="rec">Recomendado para o seu ramo</span>' : ''}</button>`).join('')}</div>
       ${seg.produtos ? `<label class="check"><input type="checkbox" id="bv-imp" ${catalogoVazio ? 'checked' : ''}> Adicionar o catálogo pronto de ${esc(seg.nome)} (${seg.produtos} produtos com preços sugeridos)</label>` : ''}
       <p class="dica">Dá para trocar tudo isso depois em Ajustes.</p>
       <div class="linha" style="max-width:520px;margin-top:1rem"><button class="bt grande" id="bv-volta">Voltar</button><button class="bt primario grande" id="bv-ok">Começar a vender</button></div>
@@ -517,7 +527,7 @@ async function mostrarBoasVindas(primeira = false) {
 function atualizarTopo() {
   const el = $('#rede'); if (!el) return;
   const fila = S.loja ? filaOffline().length : 0;
-  el.className = 'status-rede' + (S.online ? '' : ' off');
+  el.className = 'status-rede' + (S.online ? (fila || sincronizando ? ' sinc' : '') : ' off');
   el.textContent = S.online ? (fila ? `Sincronizando ${fila}…` : 'Online') : `Sem internet${fila ? ` · ${fila} na fila` : ''}`;
 }
 
@@ -526,10 +536,13 @@ function renderizar() {
   const t = telaAtual();
   $$('#menu a').forEach((a) => a.classList.toggle('ativo', a.dataset.t === t));
   const tela = $('#tela');
+  tela.classList.remove('entra'); void tela.offsetWidth; tela.classList.add('entra');
   tela.innerHTML = '';
   ({ vender: telaVender, pedidos: telaPedidos, produtos: telaProdutos, caixa: telaCaixa, relatorios: telaRelatorios, assistente: telaAssistente, ajustes: telaAjustes, plataforma: telaPlataforma })[t](tela);
   window.scrollTo(0, 0);
 }
+
+const esqueleto = () => '<div class="esq-tela" aria-busy="true" aria-label="Carregando"><span class="esq"></span><span class="esq"></span><span class="esq"></span></div>';
 
 async function carregarCatalogo() {
   const chave = `vendai_catalogo_${S.loja.slug}`;
@@ -544,11 +557,14 @@ async function carregarCatalogo() {
   }
 }
 
-const iconeCat = (id) => S.categorias.find((c) => c.id === id)?.icone || '📦';
 const nomeCat = (id) => S.categorias.find((c) => c.id === id)?.nome || 'Sem categoria';
+// cor fixa por categoria (a mesma categoria sempre ganha a mesma cor) e inicial no lugar da foto
+const CORES_CAT = ['#2f6bff', '#16a34a', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#0d9488', '#7c3aed', '#ea580c', '#4f46e5'];
+const corCat = (id) => (id ? CORES_CAT[Math.abs(Number(id)) % CORES_CAT.length] : '#6b7280');
+const inicialProd = (p) => esc((String(p.nome || '?').trim()[0] || '?').toUpperCase());
 const imgProduto = (p, classe = 'img') => p.foto
   ? `<div class="${classe}" style="background-image:url('${esc(p.foto)}')"></div>`
-  : `<div class="${classe}">${iconeCat(p.categoria_id)}</div>`;
+  : `<div class="${classe} ini" style="--c:${corCat(p.categoria_id)}" aria-hidden="true">${inicialProd(p)}</div>`;
 
 // ============================================================ VENDER (PDV)
 async function telaVender(tela) {
@@ -557,16 +573,17 @@ async function telaVender(tela) {
       <div>
         <div id="aviso-caixa"></div>
         <div class="pdv-topo">
-          <input class="entrada" id="busca" placeholder="${modoTela() === 'balcao' ? 'Leia o código de barras ou digite o nome' : 'Buscar produto ou ler código de barras'}" autocomplete="off" value="${esc(S.busca)}">
-          <div class="alternar-visao" title="Ver produtos em grade ou lista"><button data-v="grade" class="${visaoPDV() === 'grade' ? 'ativo' : ''}">▦</button><button data-v="lista" class="${visaoPDV() === 'lista' ? 'ativo' : ''}">☰</button></div>
+          <div class="busca">${ic('scan-barcode')}<input class="entrada" id="busca" placeholder="${modoTela() === 'balcao' ? 'Leia o código de barras ou digite o nome' : 'Buscar produto ou ler código de barras'}" autocomplete="off" value="${esc(S.busca)}" aria-label="Buscar produto ou ler código de barras"></div>
+          <div class="alternar-visao" role="group" aria-label="Ver produtos em grade ou lista"><button data-v="grade" class="${visaoPDV() === 'grade' ? 'ativo' : ''}" title="Grade" aria-label="Ver em grade">${ic('layout-grid')}</button><button data-v="lista" class="${visaoPDV() === 'lista' ? 'ativo' : ''}" title="Lista" aria-label="Ver em lista">${ic('list')}</button></div>
         </div>
-        ${modoTela() === 'balcao' ? '<div class="dica-leitor">Dica: para várias unidades, digite a quantidade, um asterisco e o código. Ex.: <strong>3*7891234567890</strong></div>' : ''}
+        <div class="atalhos" aria-label="Atalhos do teclado"><span><kbd>Enter</kbd> adiciona o produto buscado</span><span><kbd>3*</kbd>código = 3 unidades</span><span><kbd>F2</kbd> finaliza a venda</span><span><kbd>Esc</kbd> fecha janelas</span></div>
         <div class="chips" id="chips"></div>
         <div id="grade"></div>
       </div>
       <div class="cartao carrinho" id="carrinho"></div>
     </div>
     <button class="bt primario grande carrinho-flutuante oculto" id="ver-carrinho"></button>`;
+  S.totalMostrado = totalVenda();
   const busca = $('#busca');
   busca.addEventListener('input', () => { S.busca = busca.value; desenharGrade(); });
   busca.addEventListener('keydown', (e) => {
@@ -606,7 +623,7 @@ async function atualizarCaixa() {
   const av = $('#aviso-caixa');
   if (!av) return;
   av.innerHTML = S.caixa === null && S.online
-    ? `<div class="aviso barra-caixa"><span>💰 O caixa está fechado. Abra para começar a vender.</span><button class="bt primario mini" id="abrir-cx">Abrir caixa</button></div>` : '';
+    ? `<div class="caixa-fechado" role="status"><span class="circ">${ic('wallet')}</span><span class="tx"><strong>Caixa fechado</strong><span>Abra o caixa para começar a vender.</span></span><button class="bt primario" id="abrir-cx">Abrir caixa</button></div>` : '';
   $('#abrir-cx')?.addEventListener('click', () => modalAbrirCaixa(() => atualizarCaixa()));
 }
 
@@ -623,7 +640,7 @@ function filtrarProdutos() {
 function desenharChips() {
   const el = $('#chips');
   el.innerHTML = `<button class="chip ${!S.filtroCat ? 'ativo' : ''}" data-c="">Todos</button>` +
-    S.categorias.map((c) => `<button class="chip ${S.filtroCat === c.id ? 'ativo' : ''}" data-c="${c.id}">${c.icone || ''} ${esc(c.nome)}</button>`).join('');
+    S.categorias.map((c) => `<button class="chip ${S.filtroCat === c.id ? 'ativo' : ''}" data-c="${c.id}"><span class="pt" style="--c:${corCat(c.id)}"></span>${esc(c.nome)}</button>`).join('');
   $$('.chip', el).forEach((b) => b.addEventListener('click', () => { S.filtroCat = b.dataset.c ? Number(b.dataset.c) : null; desenharChips(); desenharGrade(); }));
 }
 
@@ -631,7 +648,8 @@ function desenharGrade() {
   const el = $('#grade'); if (!el) return;
   const lista = filtrarProdutos();
   if (!lista.length) {
-    el.innerHTML = `<div class="vazio" style="grid-column:1/-1"><span class="ic">🔎</span>${S.produtos.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda.'}
+    el.className = '';
+    el.innerHTML = `<div class="vazio" style="grid-column:1/-1"><span class="circ">${ic('search')}</span>${S.produtos.length ? 'Nenhum produto encontrado.' : 'Nenhum produto cadastrado ainda.'}
       ${gestao() ? '<br><a href="#produtos">Cadastrar produtos</a>' : ''}</div>`;
     return;
   }
@@ -639,8 +657,8 @@ function desenharGrade() {
     el.className = 'produtos-lista';
     el.innerHTML = lista.slice(0, 300).map((p) => {
       const baixo = p.controla_estoque && p.estoque <= p.estoque_minimo;
-      return `<button class="linha-prod" data-id="${p.id}"><span><span class="n">${esc(p.nome)}</span><br><span class="c">${esc(p.codigo_barras || nomeCat(p.categoria_id))}</span></span>
-        <span class="c" style="${baixo ? 'color:var(--vermelho);font-weight:700' : ''}">${p.controla_estoque ? fmtQtd(p.estoque, p.unidade) : ''}</span>
+      return `<button class="linha-prod" data-id="${p.id}">${imgProduto(p, 'mini')}<span style="min-width:0"><span class="n">${esc(p.nome)}</span><span class="c">${esc(nomeCat(p.categoria_id))}${p.codigo_barras ? ' · ' + esc(p.codigo_barras) : ''}</span></span>
+        <span class="e ${baixo ? 'baixo' : ''}">${p.controla_estoque ? fmtQtd(p.estoque, p.unidade) : ''}</span>
         <span class="p">${brl(p.preco)}<span class="c"> /${SIGLA[p.unidade] || p.unidade}</span></span></button>`;
     }).join('');
     $$('.linha-prod', el).forEach((b) => b.addEventListener('click', () => adicionarProduto(S.produtos.find((p) => p.id === Number(b.dataset.id)))));
@@ -664,8 +682,8 @@ function adicionarProduto(p, qtd = null) {
   if (qtd > 0 && temAdic && modoTela() === 'cardapio') { modalItem(p); return; }
   const q = qtd > 0 ? (fracionada(p.unidade) ? n3(qtd) : Math.round(qtd)) : 1;
   const existente = S.carrinho.find((i) => i.produto_id === p.id && !i.adicionais.length && !i.observacao);
-  if (existente) existente.quantidade = n3(existente.quantidade + q);
-  else S.carrinho.push({ chave: uuid(), produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: p.preco, quantidade: q, adicionais: [], observacao: '' });
+  if (existente) { existente.quantidade = n3(existente.quantidade + q); S.destaque = existente.chave; }
+  else { const chave = uuid(); S.carrinho.push({ chave, produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: p.preco, quantidade: q, adicionais: [], observacao: '' }); S.destaque = chave; }
   desenharCarrinho();
   if (modoTela() === 'balcao') setTimeout(() => $('#busca')?.focus(), 30);
 }
@@ -681,7 +699,7 @@ function modalItem(p, item) {
     corpo: `<p class="suave">${brl(p.preco)} por ${UNIDADES[p.unidade]?.nome.toLowerCase() || p.unidade}</p>
       <label class="campo"><span>Quantidade ${frac ? `(${SIGLA[p.unidade]})` : ''}</span>
         <input class="entrada ${pesoGrande ? 'qtd-grande' : ''}" id="mi-q" inputmode="decimal" value="${item ? String(item.quantidade).replace('.', ',') : (frac ? '' : '1')}" autofocus placeholder="${frac ? 'Ex.: 1,250' : '1'}"></label>
-      ${pesoGrande ? `<div class="teclado-peso">${['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫'].map((k) => `<button type="button" data-k="${k}">${k}</button>`).join('')}</div>` : ''}
+      ${pesoGrande ? `<div class="teclado-peso">${['7', '8', '9', '4', '5', '6', '1', '2', '3', ',', '0', '⌫'].map((k) => `<button type="button" data-k="${k}" ${k === '⌫' ? 'aria-label="Apagar"' : ''}>${k}</button>`).join('')}</div>` : ''}
       ${p.adicionais?.length ? `<h3 style="margin-top:.5rem">Adicionais</h3>${p.adicionais.map((a, i) => `<label class="check"><input type="checkbox" value="${i}" ${sel.has(i) ? 'checked' : ''}> ${esc(a.nome)} <span class="suave">+ ${brl(a.preco)}</span></label>`).join('')}` : ''}
       <label class="campo"><span>Observação</span><input class="entrada" id="mi-obs" maxlength="140" value="${esc(item?.observacao || '')}" placeholder="Opcional"></label>
       <div class="totais"><div class="lin"><span>Total do item</span><strong id="mi-total">—</strong></div></div>`,
@@ -694,7 +712,7 @@ function modalItem(p, item) {
           produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: precoComAdicionais(p, adic),
           quantidade: frac ? n3(q) : Math.round(q), adicionais: adic, observacao: $('#mi-obs', m).value.trim(),
         };
-        if (item) Object.assign(item, dados); else S.carrinho.push({ chave: uuid(), ...dados });
+        if (item) { Object.assign(item, dados); S.destaque = item.chave; } else { const chave = uuid(); S.carrinho.push({ chave, ...dados }); S.destaque = chave; }
         desenharCarrinho();
         setTimeout(() => $('#busca')?.focus(), 60);
       },
@@ -725,27 +743,29 @@ function desenharCarrinho() {
   const el = $('#carrinho'); if (!el) return;
   if (S.desconto > subtotal()) S.desconto = subtotal();
   const qtdItens = S.carrinho.length;
+  const destaque = S.destaque; S.destaque = null;
   el.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Venda atual</h3>
-      ${qtdItens ? '<button class="bt fantasma mini" id="limpar">Limpar</button>' : ''}</div>
-    ${modoTela() === 'cardapio' ? `<div class="cliente-venda"><input class="entrada" id="cli-venda" placeholder="Nome do cliente ou mesa (opcional)" maxlength="80" value="${esc(S.clienteVenda || '')}"></div>` : ''}
+    <div class="cab-venda"><h3>Venda atual${qtdItens ? `<span class="qtd-itens">${qtdItens} ${qtdItens === 1 ? 'item' : 'itens'}</span>` : ''}</h3>
+      ${qtdItens ? `<button class="bt fantasma mini" id="limpar">${ic('trash-2', 'ic-p')} Limpar</button>` : ''}</div>
+    ${modoTela() === 'cardapio' ? `<div class="cliente-venda"><input class="entrada" id="cli-venda" placeholder="Nome do cliente ou mesa (opcional)" maxlength="80" value="${esc(S.clienteVenda || '')}" aria-label="Nome do cliente ou mesa"></div>` : ''}
     <div class="itens">${qtdItens ? S.carrinho.map((i) => {
       const p = S.produtos.find((x) => x.id === i.produto_id);
       const ad = i.adicionais.length && p ? i.adicionais.map((x) => p.adicionais[x]?.nome).filter(Boolean).join(', ') : '';
-      return `<div class="item-carrinho" data-k="${i.chave}">
+      return `<div class="item-carrinho${i.chave === destaque ? ' novo' : ''}" data-k="${i.chave}">
         <span class="n">${esc(i.nome)}</span><span class="t">${brl(i.preco * i.quantidade)}</span>
         ${ad || i.observacao ? `<span class="ad">${esc([ad, i.observacao].filter(Boolean).join(' · '))}</span>` : ''}
-        <div class="qtd"><button data-a="menos">−</button><span class="v" data-a="editar">${fmtQtd(i.quantidade, i.unidade)}</span><button data-a="mais">+</button>
-          <span class="suave pequeno">× ${brl(i.preco)}</span></div>
-        <button class="bt fantasma mini" data-a="remover" title="Remover">🗑</button>
+        <div class="qtd"><button data-a="menos" aria-label="Diminuir">${ic('minus', 'ic-p')}</button><span class="v" data-a="editar" title="Editar quantidade">${fmtQtd(i.quantidade, i.unidade)}</span><button data-a="mais" aria-label="Aumentar">${ic('plus', 'ic-p')}</button>
+          <span class="suave pequeno num">× ${brl(i.preco)}</span></div>
+        <button class="bt fantasma mini" data-a="remover" title="Remover" aria-label="Remover ${esc(i.nome)}">${ic('trash-2', 'ic-p')}</button>
       </div>`;
-    }).join('') : '<div class="vazio"><span class="ic">🛒</span>Toque nos produtos para adicionar</div>'}</div>
+    }).join('') : `<div class="vazio"><span class="circ">${ic('shopping-cart')}</span><strong>Nenhum item ainda</strong>${modoTela() === 'balcao' ? 'Leia o código de barras ou toque num produto' : 'Toque nos produtos para adicionar'}</div>`}</div>
     <div class="totais">
-      <div class="lin"><span>Subtotal</span><span class="num">${brl(subtotal())}</span></div>
-      <div class="lin"><a href="#" id="desc">${S.desconto ? 'Desconto' : '+ Dar desconto'}</a><span class="num">${S.desconto ? '− ' + brl(S.desconto) : ''}</span></div>
-      <div class="lin"><span class="total">Total</span><span class="total num">${brl(totalVenda())}</span></div>
-      <button class="bt primario grande bloco" id="finalizar" ${qtdItens ? '' : 'disabled'}>Finalizar venda <span class="pequeno" style="opacity:.75">(F2)</span></button>
+      <div class="lin"><span class="suave">Subtotal</span><span class="num">${brl(subtotal())}</span></div>
+      <div class="lin"><a href="#" id="desc">${S.desconto ? `${ic('percent', 'ic-p')} Desconto` : `${ic('tag', 'ic-p')} Dar desconto`}</a><span class="num">${S.desconto ? '− ' + brl(S.desconto) : ''}</span></div>
+      <div class="lin grande"><span class="rot">Total</span><span class="total num" id="total-venda" aria-live="polite">${brl(S.totalMostrado ?? totalVenda())}</span></div>
+      <button class="bt primario grande bloco" id="finalizar" ${qtdItens ? '' : 'disabled'}><span>Finalizar venda</span><kbd>F2</kbd></button>
     </div>`;
+  contarTotal(totalVenda());
   $('#limpar')?.addEventListener('click', async () => { if (await confirmar('Limpar todos os itens desta venda?', { sim: 'Limpar', perigo: true })) { S.carrinho = []; S.desconto = 0; desenharCarrinho(); } });
   $('#desc').addEventListener('click', (e) => { e.preventDefault(); if (qtdItens) modalDesconto(); });
   $('#finalizar').addEventListener('click', finalizarVenda);
@@ -761,8 +781,32 @@ function desenharCarrinho() {
     if (a === 'editar' && p) { modalItem(p, item); return; }
     desenharCarrinho();
   }));
+  $('.item-carrinho.novo', el)?.scrollIntoView({ block: 'nearest' });
   const fl = $('#ver-carrinho');
-  if (fl) { fl.classList.toggle('oculto', !qtdItens); fl.textContent = `Ver venda · ${qtdItens} ${qtdItens === 1 ? 'item' : 'itens'} · ${brl(totalVenda())}`; }
+  if (fl) { fl.classList.toggle('oculto', !qtdItens); fl.innerHTML = `<span>Ver venda · ${qtdItens} ${qtdItens === 1 ? 'item' : 'itens'}</span><span class="num">${brl(totalVenda())}</span>`; }
+}
+
+/* o total "conta" até o valor novo (só visual; o valor da venda é sempre o calculado) */
+const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function contarTotal(alvo) {
+  const el = $('#total-venda'); if (!el) return;
+  const de = S.totalMostrado ?? alvo; S.totalMostrado = alvo;
+  cancelAnimationFrame(contarTotal.q);
+  if (semMovimento() || de === alvo) { el.textContent = brl(alvo); return; }
+  const t0 = performance.now(), dur = 320;
+  const passo = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = brl(de + (alvo - de) * e); if (k < 1) contarTotal.q = requestAnimationFrame(passo); };
+  contarTotal.q = requestAnimationFrame(passo);
+}
+/* contagem dos números dos relatórios ao abrir */
+function contarNumeros(raiz) {
+  $$('[data-conta]', raiz).forEach((el) => {
+    const alvo = Number(el.dataset.conta), moeda = el.dataset.moeda === '1';
+    const fmt = (v) => (moeda ? brl(v) : Math.round(v).toLocaleString('pt-BR'));
+    if (semMovimento() || !alvo) { el.textContent = fmt(alvo); return; }
+    const t0 = performance.now(), dur = 650;
+    const passo = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(alvo * e); if (k < 1) requestAnimationFrame(passo); };
+    requestAnimationFrame(passo);
+  });
 }
 
 function modalDesconto() {
@@ -788,8 +832,8 @@ function finalizarVenda() {
   let forma = 'dinheiro';
   modal({
     titulo: 'Pagamento',
-    corpo: `<div style="text-align:center;margin-bottom:1rem"><span class="suave">Total a receber</span><div style="font-size:2.2rem;font-weight:800">${brl(total)}</div></div>
-      <div class="formas">${Object.entries(FORMAS).map(([k, f]) => `<button type="button" class="forma ${k === forma ? 'ativo' : ''}" data-f="${k}"><span class="ic">${f.ic}</span>${f.n}</button>`).join('')}</div>
+    corpo: `<div style="text-align:center;margin-bottom:1rem"><span class="suave">Total a receber</span><div class="num" style="font-size:2.2rem;font-weight:800">${brl(total)}</div></div>
+      <div class="formas">${Object.entries(FORMAS).map(([k, f]) => `<button type="button" class="forma ${k === forma ? 'ativo' : ''}" data-f="${k}">${ic(f.ic)}${f.n}</button>`).join('')}</div>
       <div id="pg-dinheiro">
         <label class="campo"><span>Valor recebido</span><input class="entrada" id="pg-valor" inputmode="decimal" autofocus placeholder="${brl(total)}"></label>
         <div class="linha" style="margin-bottom:.8rem">${[total, 20, 50, 100, 200].filter((v, i) => i === 0 || v > total).slice(0, 4).map((v, i) => `<button type="button" class="bt mini" data-v="${v}">${i === 0 ? 'Valor exato' : brl(v)}</button>`).join('')}</div>
@@ -840,16 +884,34 @@ async function registrarVenda({ forma, recebido, cliente }) {
   S.carrinho = []; S.desconto = 0; S.clienteVenda = '';
   desenharCarrinho(); desenharGrade(); atualizarTopo();
   const troco = forma === 'dinheiro' ? n2(recebido - copia.total) : 0;
+  somVenda();
   setTimeout(() => modal({
-    titulo: offline ? 'Venda guardada (sem internet)' : 'Venda concluída ✓',
-    corpo: `<div style="text-align:center">
-      <div style="font-size:2rem;font-weight:800">${brl(copia.total)}</div>
-      <p class="suave">${FORMAS[forma].ic} ${FORMAS[forma].n}${numero ? ` · Venda nº ${numero}` : ''}</p>
+    titulo: offline ? 'Venda guardada (sem internet)' : 'Venda concluída',
+    corpo: `<div class="concluida ${offline ? 'offline' : ''}">
+      <svg class="check-anim" viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="34"/><path d="M24 39l9 9 19-20"/></svg>
+      <div class="valor-venda">${brl(copia.total)}</div>
+      <p class="suave" style="display:flex;align-items:center;justify-content:center;gap:.4rem">${ic(FORMAS[forma].ic, 'ic-p')} ${FORMAS[forma].n}${numero ? ` · Venda nº ${numero}` : ''}</p>
       ${troco > 0 ? `<p style="font-size:1.1rem">Troco: <span class="troco" style="font-size:1.8rem">${brl(troco)}</span></p>` : ''}
-      ${offline ? '<div class="aviso">Ela será enviada sozinha quando a internet voltar.</div>' : ''}</div>`,
-    botoes: [{ texto: '🖨 Imprimir cupom', acao: () => { imprimirCupom({ ...copia, numero }); return false; } }, { texto: 'Nova venda (Enter)', classe: 'primario', acao: () => { setTimeout(() => $('#busca')?.focus(), 60); } }],
+      ${offline ? '<div class="aviso" style="display:block">Ela será enviada sozinha quando a internet voltar.</div>' : ''}</div>`,
+    botoes: [{ texto: `${ic('printer', 'ic-p')} Imprimir cupom`, acao: () => { imprimirCupom({ ...copia, numero }); return false; } }, { texto: 'Nova venda <kbd>Enter</kbd>', classe: 'primario', acao: () => { setTimeout(() => $('#busca')?.focus(), 60); } }],
     aoAbrir: (m) => { setTimeout(() => $('[data-b="1"]', m)?.focus(), 80); },
   }), 30);
+}
+
+let ctxAudio;
+/* som curto ao concluir a venda (desligável em Ajustes; a escolha fica salva neste aparelho) */
+const somVendaLigado = () => ler('vendai_som_venda', true) !== false;
+function somVenda() {
+  if (!somVendaLigado()) return;
+  try {
+    ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
+    [[660, 0], [990, 0.09]].forEach(([f, t]) => {
+      const o = ctxAudio.createOscillator(); const g = ctxAudio.createGain();
+      o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctxAudio.destination);
+      g.gain.setValueAtTime(0.12, ctxAudio.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + t + 0.16);
+      o.start(ctxAudio.currentTime + t); o.stop(ctxAudio.currentTime + t + 0.18);
+    });
+  } catch { /* sem áudio */ }
 }
 
 let sincronizando = false;
@@ -903,27 +965,27 @@ function modalAbrirCaixa(depois) {
 }
 
 async function telaCaixa(tela) {
-  tela.innerHTML = '<div class="cabecalho-tela"><h2>Caixa</h2></div><div id="cx"><p class="suave">Carregando…</p></div>';
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Caixa</h2></div><div id="cx">${esqueleto()}</div>`;
   let d;
   try { d = await api('caixa'); } catch (e) { $('#cx').innerHTML = `<div class="aviso erro">${esc(e.message)}</div>`; return; }
   S.caixa = d.caixa;
   const cx = $('#cx');
   if (!d.caixa) {
-    cx.innerHTML = `<div class="cartao" style="max-width:480px"><h3>💰 Caixa fechado</h3><p class="suave">Abra o caixa no início do turno informando o dinheiro que já está na gaveta.</p>
+    cx.innerHTML = `<div class="cartao" style="max-width:480px"><h3>${ic('wallet')} Caixa fechado</h3><p class="suave">Abra o caixa no início do turno informando o dinheiro que já está na gaveta.</p>
       <button class="bt primario grande" id="abrir">Abrir caixa</button></div>`;
     $('#abrir').addEventListener('click', () => modalAbrirCaixa(() => telaCaixa(tela)));
   } else {
     const r = d.resumo; const c = d.caixa;
     cx.innerHTML = `
       <div class="grade k4">
-        <div class="cartao kpi"><div class="rotulo">Aberto</div><div class="valor" style="font-size:1.1rem">${dataHora(c.aberto_em)}</div><div class="suave pequeno">por ${esc(c.aberto_por || '')}</div></div>
-        <div class="cartao kpi"><div class="rotulo">Vendas</div><div class="valor">${r.vendas}</div></div>
-        <div class="cartao kpi"><div class="rotulo">Total vendido</div><div class="valor">${brl(r.total_vendas)}</div></div>
-        <div class="cartao kpi"><div class="rotulo">Dinheiro na gaveta</div><div class="valor">${brl(r.esperado_dinheiro)}</div><div class="suave pequeno">estimado</div></div>
+        <div class="cartao kpi"><div class="rotulo"><span class="bolha">${ic('clock', 'ic-p')}</span>Aberto</div><div class="valor" style="font-size:1.1rem">${dataHora(c.aberto_em)}</div><div class="suave pequeno">por ${esc(c.aberto_por || '')}</div></div>
+        <div class="cartao kpi"><div class="rotulo"><span class="bolha">${ic('receipt', 'ic-p')}</span>Vendas</div><div class="valor">${r.vendas}</div></div>
+        <div class="cartao kpi"><div class="rotulo"><span class="bolha">${ic('trending-up', 'ic-p')}</span>Total vendido</div><div class="valor">${brl(r.total_vendas)}</div></div>
+        <div class="cartao kpi"><div class="rotulo"><span class="bolha">${ic('banknote', 'ic-p')}</span>Dinheiro na gaveta</div><div class="valor">${brl(r.esperado_dinheiro)}</div><div class="suave pequeno">estimado</div></div>
       </div>
       <div class="grade" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:1rem">
         <div class="cartao"><h3>Por forma de pagamento</h3>
-          <table class="tabela">${Object.entries(FORMAS).map(([k, f]) => `<tr><td>${f.ic} ${f.n}</td><td class="suave">${r.por_forma[k]?.vendas || 0} vendas</td><td class="direita num"><strong>${brl(r.por_forma[k]?.total || 0)}</strong></td></tr>`).join('')}</table></div>
+          <table class="tabela">${Object.entries(FORMAS).map(([k, f]) => `<tr><td>${ic(f.ic, 'ic-p')}${f.n}</td><td class="suave">${r.por_forma[k]?.vendas || 0} vendas</td><td class="direita num"><strong>${brl(r.por_forma[k]?.total || 0)}</strong></td></tr>`).join('')}</table></div>
         <div class="cartao"><h3>Dinheiro</h3>
           <table class="tabela"><tr><td>Fundo de caixa</td><td class="direita num">${brl(c.valor_inicial)}</td></tr>
           <tr><td>Vendas em dinheiro</td><td class="direita num">${brl(r.por_forma.dinheiro?.total || 0)}</td></tr>
@@ -933,7 +995,7 @@ async function telaCaixa(tela) {
           ${d.movimentos.length ? `<p class="pequeno suave" style="margin-top:.6rem">${d.movimentos.map((mv) => `${hora(mv.criado_em)} · ${mv.tipo} ${brl(mv.valor)}${mv.motivo ? ' (' + esc(mv.motivo) + ')' : ''}`).join('<br>')}</p>` : ''}</div>
       </div>
       <div class="linha" style="margin-top:1rem;max-width:640px">
-        <button class="bt" id="sangria">➖ Sangria</button><button class="bt" id="suprimento">➕ Suprimento</button><button class="bt escuro" id="fechar">Fechar caixa</button>
+        <button class="bt" id="sangria">${ic('circle-minus')} Sangria</button><button class="bt" id="suprimento">${ic('circle-plus')} Suprimento</button><button class="bt escuro" id="fechar">Fechar caixa</button>
       </div>`;
     const mov = (tipo) => modal({
       titulo: tipo === 'sangria' ? 'Sangria (retirada de dinheiro)' : 'Suprimento (entrada de dinheiro)',
@@ -962,29 +1024,29 @@ async function telaCaixa(tela) {
       } }],
       aoAbrir: (m) => $('#fc-v', m).addEventListener('input', () => {
         const v = lerNum($('#fc-v', m).value); const dif = n2(v - r.esperado_dinheiro);
-        $('#fc-dif', m).innerHTML = Number.isFinite(v) ? (dif === 0 ? '<span style="color:var(--verde)">✓ Bateu certinho</span>' : `<span style="color:${dif > 0 ? 'var(--azul)' : 'var(--vermelho)'}">${dif > 0 ? 'Sobrando' : 'Faltando'} ${brl(Math.abs(dif))}</span>`) : '';
+        $('#fc-dif', m).innerHTML = Number.isFinite(v) ? (dif === 0 ? `<span style="color:var(--verde-texto)">${ic('circle-check', 'ic-p')} Bateu certinho</span>` : `<span style="color:${dif > 0 ? 'var(--azul)' : 'var(--vermelho)'}">${dif > 0 ? 'Sobrando' : 'Faltando'} ${brl(Math.abs(dif))}</span>`) : '';
       }),
     }));
   }
   // vendas de hoje + caixas anteriores
   const bloco = document.createElement('div');
-  bloco.innerHTML = `<div class="cartao" style="margin-top:1rem"><h3>Vendas de hoje</h3><div class="rolagem-x" id="vendas-hoje"><p class="suave">Carregando…</p></div></div>
+  bloco.innerHTML = `<div class="cartao" style="margin-top:1rem"><h3>Vendas de hoje</h3><div class="rolagem-x" id="vendas-hoje">${esqueleto()}</div></div>
     ${d.anteriores.length ? `<div class="cartao"><h3>Caixas anteriores</h3><div class="rolagem-x"><table class="tabela"><tr><th>Abertura</th><th>Fechamento</th><th class="direita">Esperado</th><th class="direita">Contado</th><th class="direita">Diferença</th></tr>
       ${d.anteriores.map((a) => { const dif = n2((a.valor_informado ?? 0) - (a.valor_esperado ?? 0)); return `<tr><td>${dataHora(a.aberto_em)}<br><span class="suave pequeno">${esc(a.aberto_por || '')}</span></td><td>${dataHora(a.fechado_em)}<br><span class="suave pequeno">${esc(a.fechado_por_nome || '')}</span></td><td class="direita num">${brl(a.valor_esperado)}</td><td class="direita num">${brl(a.valor_informado)}</td><td class="direita num" style="color:${dif === 0 ? 'inherit' : dif > 0 ? 'var(--azul)' : 'var(--vermelho)'}">${brl(dif)}</td></tr>`; }).join('')}</table></div></div>` : ''}`;
   cx.appendChild(bloco);
   try {
     const v = await api('vendas?periodo=hoje');
     $('#vendas-hoje').innerHTML = v.vendas.length ? `<table class="tabela"><tr><th>Nº</th><th>Hora</th><th>Origem</th><th>Pagamento</th><th class="direita">Total</th><th></th></tr>
-      ${v.vendas.map((x) => `<tr><td>${x.id}</td><td>${hora(x.criado_em)}</td><td>${x.origem === 'online' ? '📲 Online' : '🛒 Balcão'}${x.offline ? ' <span class="etiqueta amarelo">offline</span>' : ''}</td>
+      ${v.vendas.map((x) => `<tr><td>${x.id}</td><td>${hora(x.criado_em)}</td><td>${x.origem === 'online' ? `${ic('smartphone', 'ic-p')}Online` : `${ic('store', 'ic-p')}Balcão`}${x.offline ? ' <span class="etiqueta amarelo">offline</span>' : ''}</td>
         <td>${FORMAS[x.forma_pagamento]?.n || '—'}</td><td class="direita num">${x.status === 'cancelada' ? `<s>${brl(x.total)}</s> <span class="etiqueta vermelho">cancelada</span>` : brl(x.total)}</td>
-        <td class="direita"><button class="bt mini" data-v="${x.id}">Ver</button></td></tr>`).join('')}</table>` : '<p class="suave">Nenhuma venda hoje ainda.</p>';
+        <td class="direita"><button class="bt mini" data-v="${x.id}">Ver</button></td></tr>`).join('')}</table>` : `<div class="vazio-mini"><span class="circ">${ic('receipt')}</span>Nenhuma venda hoje ainda.</div>`;
     $$('[data-v]', $('#vendas-hoje')).forEach((b) => b.addEventListener('click', () => verVenda(Number(b.dataset.v), () => telaCaixa(tela))));
   } catch (e) { $('#vendas-hoje').innerHTML = `<p class="suave">${esc(e.message)}</p>`; }
 }
 
 async function verVenda(id, depois) {
   const { venda: v, itens } = await api(`vendas/${id}`);
-  const botoes = [{ texto: '🖨 Reimprimir', acao: () => {
+  const botoes = [{ texto: `${ic('printer', 'ic-p')} Reimprimir`, acao: () => {
     imprimirCupom({ numero: v.id, quando: v.criado_em, cliente: v.cliente_nome, subtotal: v.subtotal, desconto: v.desconto, taxa: v.taxa_entrega, total: v.total, forma: v.forma_pagamento, recebido: v.valor_pago, itens: itens.map((i) => ({ ...i, preco: i.preco_unit })) });
     return false;
   } }];
@@ -1010,7 +1072,6 @@ async function verVenda(id, depois) {
 }
 
 // ============================================================ PEDIDOS ONLINE
-let ctxAudio;
 function bip() {
   try {
     ctxAudio = ctxAudio || new (window.AudioContext || window.webkitAudioContext)();
@@ -1029,7 +1090,7 @@ async function verificarPedidos() {
     const d = await api('pedidos');
     const novos = d.pedidos.filter((p) => p.status === 'novo');
     const maior = novos.reduce((m, p) => Math.max(m, p.id), 0);
-    if (maior > S.ultimoPedidoVisto && S.ultimoPedidoVisto !== 0) { bip(); toast(`📲 Novo pedido online #${maior}!`, 'ok'); }
+    if (maior > S.ultimoPedidoVisto && S.ultimoPedidoVisto !== 0) { bip(); toast(`Novo pedido online #${maior}!`, 'ok'); }
     S.ultimoPedidoVisto = Math.max(S.ultimoPedidoVisto, maior, 1);
     S.pedidosNovos = novos.length;
     const b = $('#bolinha');
@@ -1045,7 +1106,7 @@ async function telaPedidos(tela) {
       <label class="check" style="margin:0"><input type="checkbox" id="todos" ${verTodosPedidos ? 'checked' : ''}> Mostrar concluídos e cancelados</label></div>
     ${!S.loja.aceita_pedidos ? '<div class="aviso">A loja online está com os pedidos desligados. Ligue em Ajustes.</div>' : ''}
     <p class="suave pequeno">Sua loja: <a href="${esc(link)}" target="_blank">${esc(link)}</a> · a lista atualiza sozinha a cada 20 segundos.</p>
-    <div id="lista-pedidos"><p class="suave">Carregando…</p></div>`;
+    <div id="lista-pedidos">${esqueleto()}</div>`;
   $('#todos').addEventListener('change', (e) => { verTodosPedidos = e.target.checked; carregarPedidos(); });
   carregarPedidos();
 }
@@ -1057,24 +1118,24 @@ async function carregarPedidos() {
 function desenharPedidos(pedidos) {
   const el = $('#lista-pedidos'); if (!el) return;
   if (verTodosPedidos && pedidos.every((p) => ['novo', 'aceito', 'pronto'].includes(p.status)) && pedidos.length) { /* lista simples */ }
-  if (!pedidos.length) { el.innerHTML = '<div class="vazio"><span class="ic">📭</span>Nenhum pedido em aberto agora.</div>'; return; }
+  if (!pedidos.length) { el.innerHTML = `<div class="vazio"><span class="circ">${ic('inbox')}</span><strong>Nenhum pedido em aberto agora</strong>Os pedidos da loja online aparecem aqui.</div>`; return; }
   el.innerHTML = `<div class="pedidos-col">${pedidos.map((p) => {
     const [st, cor] = STATUS[p.status] || [p.status, ''];
     const tel = p.cliente_telefone ? `55${p.cliente_telefone.replace(/^55/, '')}` : '';
     return `<div class="cartao pedido ${p.status}" data-id="${p.id}">
       <div class="cab"><strong>#${p.id} · ${hora(p.criado_em)}</strong><span class="etiqueta ${cor}">${st}</span></div>
       <div><strong>${esc(p.cliente_nome || '')}</strong> ${tel ? `· <a href="https://wa.me/${tel}" target="_blank">${esc(p.cliente_telefone)}</a>` : ''}</div>
-      <div class="pequeno">${p.entrega ? `🛵 Entrega: ${esc(p.endereco || '')}` : '🏪 Retirada no local'}</div>
+      <div class="pequeno">${p.entrega ? `${ic('bike', 'ic-p')} Entrega: ${esc(p.endereco || '')}` : `${ic('store', 'ic-p')} Retirada no local`}</div>
       <ul>${p.itens.map((i) => `<li>${fmtQtd(i.quantidade, i.unidade)} ${esc(i.nome)}${i.adicionais.length ? ` <span class="suave">(${esc(i.adicionais.map((a) => a.nome).join(', '))})</span>` : ''}${i.observacao ? ` <em class="suave">— ${esc(i.observacao)}</em>` : ''}</li>`).join('')}</ul>
-      ${p.observacao ? `<p class="pequeno">📝 ${esc(p.observacao)}</p>` : ''}
-      <div class="pequeno">${FORMAS[p.forma_pagamento]?.ic || ''} ${FORMAS[p.forma_pagamento]?.n || ''}${p.troco ? ` · troco para ${brl(p.valor_pago)} (${brl(p.troco)})` : ''}${p.taxa_entrega ? ` · entrega ${brl(p.taxa_entrega)}` : ''}</div>
-      <div style="font-size:1.2rem;font-weight:800;margin-top:.3rem">${brl(p.total)}</div>
+      ${p.observacao ? `<p class="pequeno">${ic('notebook-pen', 'ic-p')} ${esc(p.observacao)}</p>` : ''}
+      <div class="pequeno">${FORMAS[p.forma_pagamento] ? ic(FORMAS[p.forma_pagamento].ic, 'ic-p') : ''} ${FORMAS[p.forma_pagamento]?.n || ''}${p.troco ? ` · troco para ${brl(p.valor_pago)} (${brl(p.troco)})` : ''}${p.taxa_entrega ? ` · entrega ${brl(p.taxa_entrega)}` : ''}</div>
+      <div class="num" style="font-size:1.2rem;font-weight:800;margin-top:.3rem">${brl(p.total)}</div>
       <div class="acoes">
         ${p.status === 'novo' ? '<button class="bt primario mini" data-s="aceito">Aceitar</button><button class="bt perigo mini" data-s="cancelada">Recusar</button>' : ''}
         ${p.status === 'aceito' ? `<button class="bt mini" data-s="pronto">${p.entrega ? 'Saiu para entrega' : 'Pronto para retirar'}</button>` : ''}
         ${['aceito', 'pronto'].includes(p.status) ? '<button class="bt verde mini" data-s="concluida">Concluir</button><button class="bt perigo mini" data-s="cancelada">Cancelar</button>' : ''}
         ${tel && ['aceito', 'pronto'].includes(p.status) ? `<a class="bt mini" target="_blank" href="https://wa.me/${tel}?text=${encodeURIComponent(p.status === 'pronto' ? (p.entrega ? `Olá ${p.cliente_nome}! Seu pedido #${p.id} saiu para entrega 🛵` : `Olá ${p.cliente_nome}! Seu pedido #${p.id} está pronto para retirada ✅`) : `Olá ${p.cliente_nome}! Recebemos seu pedido #${p.id} e já estamos preparando 😊`)}">Avisar no WhatsApp</a>` : ''}
-        <button class="bt mini fantasma" data-imp>🖨</button>
+        <button class="bt mini fantasma" data-imp aria-label="Imprimir" title="Imprimir">${ic('printer', 'ic-p')}</button>
       </div></div>`;
   }).join('')}</div>`;
   $$('.pedido', el).forEach((card) => card.addEventListener('click', async (e) => {
@@ -1103,7 +1164,7 @@ function escolherForma(atual, total) {
     let forma = atual;
     modal({
       titulo: `Receber ${brl(total)}`,
-      corpo: `<p class="suave">Como o cliente pagou?</p><div class="formas">${Object.entries(FORMAS).map(([k, f]) => `<button type="button" class="forma ${k === forma ? 'ativo' : ''}" data-f="${k}"><span class="ic">${f.ic}</span>${f.n}</button>`).join('')}</div>`,
+      corpo: `<p class="suave">Como o cliente pagou?</p><div class="formas">${Object.entries(FORMAS).map(([k, f]) => `<button type="button" class="forma ${k === forma ? 'ativo' : ''}" data-f="${k}">${ic(f.ic)}${f.n}</button>`).join('')}</div>`,
       botoes: [{ texto: 'Voltar', acao: () => ok(null) }, { texto: 'Concluir pedido', classe: 'verde', acao: () => ok(forma) }],
       aoAbrir: (m) => $$('.forma', m).forEach((b) => b.addEventListener('click', () => { forma = b.dataset.f; $$('.forma', m).forEach((x) => x.classList.toggle('ativo', x === b)); })),
     });
@@ -1115,9 +1176,9 @@ let buscaProd = '';
 let catProd = '';
 async function telaProdutos(tela) {
   tela.innerHTML = `<div class="cabecalho-tela"><h2>Produtos</h2>
-      ${gestao() ? `<button class="bt" id="bt-cats">Categorias</button><button class="bt" id="bt-imp">Importar catálogo</button><button class="bt primario" id="bt-novo">+ Novo produto</button>` : ''}</div>
-    ${gestao() && S.produtos.some((p) => !p.custo) ? '<div class="aviso pequeno">💡 Cadastre o <strong>custo</strong> dos produtos para os relatórios e o assistente calcularem o lucro de verdade. Os preços do catálogo pronto são sugestões: revise antes de vender.</div>' : ''}
-    <div class="linha" style="margin-bottom:.75rem"><input class="entrada" id="bp" placeholder="Buscar…" value="${esc(buscaProd)}" style="flex:2">
+      ${gestao() ? `<button class="bt" id="bt-cats">Categorias</button><button class="bt" id="bt-imp">Importar catálogo</button><button class="bt primario" id="bt-novo">${ic('plus')} Novo produto</button>` : ''}</div>
+    ${gestao() && S.produtos.some((p) => !p.custo) ? `<div class="aviso pequeno">${ic('lightbulb')}<span>Cadastre o <strong>custo</strong> dos produtos para os relatórios e o assistente calcularem o lucro de verdade. Os preços do catálogo pronto são sugestões: revise antes de vender.</span></div>` : ''}
+    <div class="linha" style="margin-bottom:.75rem"><input class="entrada" id="bp" placeholder="Buscar produto ou código…" value="${esc(buscaProd)}" style="flex:2" aria-label="Buscar produto">
       <select class="entrada" id="cp"><option value="">Todas as categorias</option>${S.categorias.map((c) => `<option value="${c.id}" ${String(c.id) === catProd ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></div>
     <div class="cartao"><div class="lista-prod" id="lp"></div></div>`;
   $('#bp').addEventListener('input', (e) => { buscaProd = e.target.value; desenharListaProdutos(); });
@@ -1132,7 +1193,7 @@ function desenharListaProdutos() {
   const el = $('#lp'); if (!el) return;
   const t = buscaProd.trim().toLowerCase();
   const lista = S.produtos.filter((p) => (!catProd || String(p.categoria_id) === catProd) && (!t || p.nome.toLowerCase().includes(t) || (p.codigo_barras || '').includes(t)));
-  if (!lista.length) { el.innerHTML = '<div class="vazio"><span class="ic">📦</span>Nenhum produto.</div>'; return; }
+  if (!lista.length) { el.innerHTML = `<div class="vazio"><span class="circ">${ic('package')}</span>Nenhum produto encontrado.</div>`; return; }
   el.innerHTML = lista.map((p) => {
     const baixo = p.controla_estoque && p.estoque <= p.estoque_minimo;
     return `<div class="lp" data-id="${p.id}">${imgProduto(p, 'mini-img')}
@@ -1176,7 +1237,7 @@ function modalProduto(p) {
       <div class="linha">
         <div style="flex:0 0 120px">
           <div id="fp-foto" class="mini-img" style="width:120px;height:120px;border-radius:14px;background:#f1f2f4 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:2.4rem"></div>
-          ${S.fotos ? `<label class="bt mini bloco" style="margin-top:.4rem">📷 Foto<input type="file" accept="image/*" id="fp-arq" hidden></label><button type="button" class="bt mini fantasma bloco" id="fp-sem">Remover</button>` : '<p class="dica">Fotos: aguardando configuração do armazenamento.</p>'}
+          ${S.fotos ? `<label class="bt mini bloco" style="margin-top:.4rem">${ic('camera', 'ic-p')} Foto<input type="file" accept="image/*" id="fp-arq" hidden></label><button type="button" class="bt mini fantasma bloco" id="fp-sem">Remover</button>` : '<p class="dica">Fotos: aguardando configuração do armazenamento.</p>'}
         </div>
         <div style="flex:1 1 300px">
           <label class="campo"><span>Nome</span><input class="entrada" name="nome" value="${esc(p.nome)}" required maxlength="120" autofocus></label>
@@ -1229,13 +1290,14 @@ function modalProduto(p) {
   const desenharFoto = () => {
     const el = $('#fp-foto', m);
     el.style.backgroundImage = foto ? `url('${foto}')` : '';
-    el.textContent = foto ? '' : iconeCat(p.categoria_id);
+    el.classList.toggle('ini', !foto); el.style.setProperty('--c', corCat(p.categoria_id));
+    el.textContent = foto ? '' : (String(p.nome || '').trim()[0] || '').toUpperCase();
   };
   const desenharAdic = () => {
     $('#fp-adic', m).innerHTML = adicionais.map((a, i) => `<div class="linha" style="margin-bottom:.4rem;align-items:center" data-i="${i}">
       <input class="entrada" data-c="nome" value="${esc(a.nome)}" placeholder="Nome" style="flex:2">
       <input class="entrada" data-c="preco" value="${String(a.preco ?? '').replace('.', ',')}" placeholder="+ R$" inputmode="decimal" style="flex:1">
-      <button type="button" class="bt mini fantasma" data-rm style="flex:0">✕</button></div>`).join('');
+      <button type="button" class="bt mini fantasma icone" data-rm style="flex:0" aria-label="Remover adicional">${ic('x', 'ic-p')}</button></div>`).join('');
   };
   $('#fp-adic', m).addEventListener('input', (e) => { const l = e.target.closest('[data-i]'); if (l) adicionais[l.dataset.i][e.target.dataset.c] = e.target.value; });
   $('#fp-adic', m).addEventListener('click', (e) => { if (e.target.closest('[data-rm]')) { adicionais.splice(Number(e.target.closest('[data-i]').dataset.i), 1); desenharAdic(); } });
@@ -1256,9 +1318,9 @@ async function modalEstoque(p) {
     titulo: `Estoque · ${p.nome}`,
     corpo: `<p>Estoque atual: <strong>${p.controla_estoque ? fmtQtd(p.estoque, p.unidade) : 'sem controle'}</strong></p>
       <div class="formas" style="grid-template-columns:repeat(3,1fr)">
-        <button type="button" class="forma ativo" data-t="entrada"><span class="ic">📥</span>Entrada</button>
-        <button type="button" class="forma" data-t="saida"><span class="ic">📤</span>Perda / saída</button>
-        <button type="button" class="forma" data-t="ajuste"><span class="ic">🧮</span>Contagem</button></div>
+        <button type="button" class="forma ativo" data-t="entrada">${ic('arrow-down-to-line')}Entrada</button>
+        <button type="button" class="forma" data-t="saida">${ic('arrow-up-from-line')}Perda / saída</button>
+        <button type="button" class="forma" data-t="ajuste">${ic('calculator')}Contagem</button></div>
       <label class="campo"><span id="es-rot">Quantidade que chegou (${SIGLA[p.unidade] || p.unidade})</span><input class="entrada" id="es-q" inputmode="decimal" autofocus></label>
       <label class="campo" id="es-custo-c"><span>Custo unitário desta compra (opcional)</span><input class="entrada" id="es-c" inputmode="decimal" placeholder="${p.custo ? String(p.custo).replace('.', ',') : ''}"></label>
       <label class="campo"><span>Motivo / nota fiscal</span><input class="entrada" id="es-m" maxlength="120"></label>
@@ -1287,26 +1349,26 @@ async function modalEstoque(p) {
 function modalCategorias() {
   const desenhar = (m) => {
     $('#cat-lista', m).innerHTML = S.categorias.map((c) => `<div class="linha" style="align-items:center;margin-bottom:.4rem" data-id="${c.id}">
-      <input class="entrada" data-c="icone" value="${esc(c.icone || '')}" maxlength="4" style="flex:0 0 64px;text-align:center">
+      <span class="ini" style="--c:${corCat(c.id)};flex:0 0 44px;width:44px;height:44px;border-radius:10px">${esc((c.nome.trim()[0] || '?').toUpperCase())}</span>
       <input class="entrada" data-c="nome" value="${esc(c.nome)}" maxlength="60" style="flex:3">
-      <button class="bt mini" data-a="salvar" style="flex:0">Salvar</button><button class="bt mini perigo" data-a="excluir" style="flex:0">✕</button></div>`).join('') || '<p class="suave">Nenhuma categoria.</p>';
+      <button class="bt mini" data-a="salvar" style="flex:0">Salvar</button><button class="bt mini perigo icone" data-a="excluir" style="flex:0" aria-label="Excluir categoria">${ic('trash-2', 'ic-p')}</button></div>`).join('') || '<p class="suave">Nenhuma categoria.</p>';
   };
   const m = modal({
     titulo: 'Categorias', largo: true,
     corpo: `<div id="cat-lista"></div><hr style="border:0;border-top:1px solid var(--borda);margin:1rem 0">
-      <div class="linha"><input class="entrada" id="cat-ic" placeholder="🏷️" maxlength="4" style="flex:0 0 64px;text-align:center"><input class="entrada" id="cat-n" placeholder="Nova categoria" maxlength="60" style="flex:3"><button class="bt primario" id="cat-add" style="flex:0">Adicionar</button></div>`,
+      <div class="linha"><input class="entrada" id="cat-n" placeholder="Nova categoria" maxlength="60" style="flex:3"><button class="bt primario" id="cat-add" style="flex:0">Adicionar</button></div>`,
     botoes: [{ texto: 'Fechar', acao: () => { renderizar(); } }],
   });
   desenhar(m);
   $('#cat-add', m).addEventListener('click', async () => {
-    try { await api('categorias', { metodo: 'POST', corpo: { nome: $('#cat-n', m).value, icone: $('#cat-ic', m).value } }); $('#cat-n', m).value = ''; await carregarCatalogo(); desenhar(m); }
+    try { await api('categorias', { metodo: 'POST', corpo: { nome: $('#cat-n', m).value, icone: '' } }); $('#cat-n', m).value = ''; await carregarCatalogo(); desenhar(m); }
     catch (e) { toast(e.message, 'erro'); }
   });
   $('#cat-lista', m).addEventListener('click', async (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
     const l = e.target.closest('[data-id]'); const id = l.dataset.id;
     try {
-      if (a === 'salvar') { await api(`categorias/${id}`, { metodo: 'PUT', corpo: { nome: $('[data-c=nome]', l).value, icone: $('[data-c=icone]', l).value } }); toast('Categoria salva.', 'ok'); }
+      if (a === 'salvar') { await api(`categorias/${id}`, { metodo: 'PUT', corpo: { nome: $('[data-c=nome]', l).value, icone: S.categorias.find((c) => String(c.id) === String(id))?.icone || '' } }); toast('Categoria salva.', 'ok'); }
       if (a === 'excluir') { if (!window.confirm('Excluir esta categoria? Os produtos dela ficam "sem categoria".')) return; await api(`categorias/${id}`, { metodo: 'DELETE', corpo: {} }); }
       await carregarCatalogo(); desenhar(m);
     } catch (err) { toast(err.message, 'erro'); }
@@ -1319,7 +1381,7 @@ async function modalImportar() {
   modal({
     titulo: 'Importar catálogo pronto', largo: true,
     corpo: `<p class="suave">Adiciona os produtos de um segmento ao seu catálogo. Produtos com o mesmo nome não são duplicados.</p>
-      <div class="segmentos">${SEGMENTOS.filter((s) => s.produtos).map((s) => `<button type="button" class="segmento" data-s="${s.id}"><span class="ic">${s.icone}</span><span class="n">${esc(s.nome)}</span><span class="q">${s.produtos} produtos</span></button>`).join('')}</div>`,
+      <div class="segmentos">${SEGMENTOS.filter((s) => s.produtos).map((s) => `<button type="button" class="segmento" data-s="${s.id}">${icSeg(s.id)}<span class="n">${esc(s.nome)}</span><span class="q">${s.produtos} produtos</span></button>`).join('')}</div>`,
     botoes: [{ texto: 'Cancelar' }, { texto: 'Importar', classe: 'primario', acao: async () => {
       if (!sel) { toast('Escolha um segmento.', 'erro'); return false; }
       const r = await api('catalogo/importar', { metodo: 'POST', corpo: { segmento: sel } });
@@ -1333,35 +1395,71 @@ async function modalImportar() {
 let periodoRel = 'hoje';
 async function telaRelatorios(tela) {
   const P = { hoje: 'Hoje', ontem: 'Ontem', '7d': '7 dias', '30d': '30 dias', mes: 'Este mês', mes_anterior: 'Mês anterior' };
-  tela.innerHTML = `<div class="cabecalho-tela"><h2>Relatórios</h2><a class="bt" href="#assistente">✨ Perguntar ao assistente</a></div>
-    <div class="chips">${Object.entries(P).map(([k, n]) => `<button class="chip ${k === periodoRel ? 'ativo' : ''}" data-p="${k}">${n}</button>`).join('')}</div>
-    <div id="rel"><p class="suave">Carregando…</p></div>`;
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Relatórios</h2><a class="bt" href="#assistente">${ic('sparkles')} Perguntar ao assistente</a></div>
+    <div class="chips" role="group" aria-label="Período">${Object.entries(P).map(([k, n]) => `<button class="chip ${k === periodoRel ? 'ativo' : ''}" data-p="${k}">${n}</button>`).join('')}</div>
+    <div id="rel">${esqueleto()}</div>`;
   $$('[data-p]', tela).forEach((b) => b.addEventListener('click', () => { periodoRel = b.dataset.p; telaRelatorios(tela); }));
   let r;
-  try { r = await api(`relatorios?periodo=${periodoRel}`); } catch (e) { $('#rel').innerHTML = `<div class="aviso erro">${esc(e.message)}</div>`; return; }
+  try { r = await api(`relatorios?periodo=${periodoRel}`); } catch (e) { $('#rel').innerHTML = `<div class="aviso erro">${ic('circle-alert')}<span>${esc(e.message)}</span></div>`; return; }
+  // período anterior de mesmo tamanho (só leitura), para mostrar a variação nos cartões
+  let ant = null;
+  try {
+    const fuso = S.loja.fuso_minutos * 60000, DIA = 86400000, dias = Math.max(1, r.periodo.dias || 1);
+    const ini = new Date(r.periodo.ini).getTime();
+    const dia = (t) => new Date(t + fuso).toISOString().slice(0, 10);
+    ant = await api(`relatorios?periodo=custom&de=${dia(ini - dias * DIA)}&ate=${dia(ini - DIA)}`);
+  } catch { ant = null; }
+  if (!$('#rel')) return;
   const semCusto = r.faturamento > 0 && r.custo === 0;
-  const serie = periodoRel === 'hoje' || periodoRel === 'ontem'
-    ? Array.from({ length: 24 }, (_, h) => ({ rot: `${h}h`, v: r.por_hora.find((x) => x.hora === h)?.total || 0 })).filter((x, i, a) => i >= 6 || x.v)
+  const hora = periodoRel === 'hoje' || periodoRel === 'ontem';
+  const serie = hora
+    ? Array.from({ length: 24 }, (_, h) => ({ rot: `${h}h`, v: r.por_hora.find((x) => x.hora === h)?.total || 0 })).filter((x, i) => i >= 6 || x.v)
     : diasDoPeriodo(r.periodo).map((d) => ({ rot: d.slice(8, 10) + '/' + d.slice(5, 7), v: r.por_dia.find((x) => x.dia === d)?.faturamento || 0 }));
   const maxV = Math.max(...serie.map((s) => s.v), 1);
   const maxF = Math.max(...r.por_forma.map((f) => f.total), 1);
+  const vazioTxt = { hoje: 'Sem vendas hoje ainda', ontem: 'Nenhuma venda ontem' }[periodoRel] || 'Sem vendas neste período';
+  // variação: só aparece quando o período anterior tem dado
+  const variacao = (atual, antes) => {
+    if (!ant || !(antes > 0)) return '';
+    const pc = Math.round(((atual - antes) / antes) * 100);
+    const cls = pc > 0 ? 'sobe' : pc < 0 ? 'desce' : 'igual';
+    return `<span class="var ${cls}" title="Em relação ao período anterior de mesmo tamanho">${ic(pc > 0 ? 'trending-up' : pc < 0 ? 'trending-down' : 'minus', 'ic-p')}${pc > 0 ? '+' : ''}${pc}% <span>vs. anterior</span></span>`;
+  };
+  const kpi = (icone, rotulo, valor, moeda, extra = '') => `<div class="cartao kpi"><div class="rotulo"><span class="bolha">${ic(icone, 'ic-p')}</span>${rotulo}</div>
+    <div class="valor" ${valor === null ? '' : `data-conta="${valor}" data-moeda="${moeda ? 1 : 0}"`}>${valor === null ? '—' : moeda ? brl(0) : '0'}</div>${extra}</div>`;
+  const antSemCusto = !ant || (ant.faturamento > 0 && ant.custo === 0);
   $('#rel').innerHTML = `
     <div class="grade k4">
-      <div class="cartao kpi"><div class="rotulo">Faturamento</div><div class="valor">${brl(r.faturamento)}</div></div>
-      <div class="cartao kpi"><div class="rotulo">Vendas</div><div class="valor">${r.vendas}</div>${r.canceladas ? `<div class="suave pequeno">${r.canceladas} cancelada(s)</div>` : ''}</div>
-      <div class="cartao kpi"><div class="rotulo">Ticket médio</div><div class="valor">${brl(r.ticket_medio)}</div></div>
-      <div class="cartao kpi"><div class="rotulo">Lucro bruto</div><div class="valor">${semCusto ? '—' : brl(r.lucro_bruto)}</div><div class="suave pequeno">${semCusto ? 'cadastre o custo dos produtos' : 'estimado pelo custo'}</div></div>
+      ${kpi('trending-up', 'Faturamento', r.faturamento, true, variacao(r.faturamento, ant?.faturamento))}
+      ${kpi('receipt', 'Vendas', r.vendas, false, `${variacao(r.vendas, ant?.vendas)}${r.canceladas ? `<div class="suave pequeno" style="margin-top:.3rem">${r.canceladas} cancelada(s)</div>` : ''}`)}
+      ${kpi('shopping-bag', 'Ticket médio', r.ticket_medio, true, variacao(r.ticket_medio, ant?.ticket_medio))}
+      ${kpi('wallet', 'Lucro bruto', semCusto ? null : r.lucro_bruto, true, `${semCusto || antSemCusto ? '' : variacao(r.lucro_bruto, ant?.lucro_bruto)}<div class="suave pequeno" style="margin-top:.3rem">${semCusto ? 'cadastre o custo dos produtos' : 'estimado pelo custo'}</div>`)}
     </div>
-    <div class="cartao" style="margin-top:1rem"><h3>${periodoRel === 'hoje' || periodoRel === 'ontem' ? 'Vendas por hora' : 'Vendas por dia'}</h3>
-      <div class="barras">${serie.map((s) => `<div class="b" style="height:${(s.v / maxV) * 100}%"><span>${s.rot}: ${brl(s.v)}</span></div>`).join('')}</div>
-      <div class="eixo">${serie.map((s, i) => `<span>${serie.length > 16 && i % Math.ceil(serie.length / 10) ? '' : s.rot}</span>`).join('')}</div></div>
+    <div class="cartao" style="margin-top:1rem"><h3>${ic('chart-column')} ${hora ? 'Vendas por hora' : 'Vendas por dia'}</h3>
+      ${serie.some((s) => s.v) ? `<div class="grafico"><div class="barras" id="barras">${serie.map((s, i) => `<div class="b ${s.v ? '' : 'zero'}" style="height:${(s.v / maxV) * 100}%;--i:${i}" data-r="${esc(s.rot)}" data-v="${s.v}" role="img" aria-label="${esc(s.rot)}: ${brl(s.v)}"></div>`).join('')}</div>
+        <div class="eixo">${serie.map((s, i) => `<span>${serie.length > 16 && i % Math.ceil(serie.length / 10) ? '' : s.rot}</span>`).join('')}</div></div>`
+        : `<div class="grafico-vazio"><div><span class="circ">${ic('chart-column')}</span><strong>${vazioTxt}</strong><span class="pequeno">As vendas aparecem aqui assim que forem registradas.</span></div></div>`}</div>
     <div class="grade" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:1rem">
-      <div class="cartao"><h3>Formas de pagamento</h3>${r.por_forma.length ? r.por_forma.map((f) => `<div class="barra-h"><span class="r">${FORMAS[f.forma]?.ic || ''} ${FORMAS[f.forma]?.n || f.forma}</span><span class="trilho"><i style="width:${(f.total / maxF) * 100}%"></i></span><span class="v">${brl(f.total)}</span></div>`).join('') : '<p class="suave">Sem vendas no período.</p>'}
-        ${r.por_origem.length ? `<p class="pequeno suave" style="margin-top:.8rem">${r.por_origem.map((o) => `${o.origem === 'online' ? '📲 Online' : '🛒 Balcão'}: ${o.vendas} vendas · ${brl(o.total)}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
-      <div class="cartao"><h3>Estoque baixo</h3>${r.estoque_baixo.length ? `<table class="tabela">${r.estoque_baixo.slice(0, 12).map((p) => `<tr><td>${esc(p.nome)}</td><td class="direita"><span class="etiqueta vermelho">${fmtQtd(p.estoque, p.unidade)}</span></td><td class="suave pequeno direita">mín. ${fmtQtd(p.estoque_minimo, p.unidade)}</td></tr>`).join('')}</table>` : '<p class="suave">Nenhum produto abaixo do mínimo. 👍</p>'}</div>
+      <div class="cartao"><h3>${ic('credit-card')} Formas de pagamento</h3>${r.por_forma.length ? r.por_forma.map((f) => `<div class="barra-h"><span class="r">${FORMAS[f.forma] ? ic(FORMAS[f.forma].ic, 'ic-p') : ''}${FORMAS[f.forma]?.n || f.forma}</span><span class="trilho"><i style="width:${(f.total / maxF) * 100}%"></i></span><span class="v">${brl(f.total)}</span></div>`).join('')
+        : `<div class="vazio-mini"><span class="circ">${ic('credit-card')}</span>Nenhum pagamento no período.</div>`}
+        ${r.por_origem.length ? `<p class="pequeno suave" style="margin-top:.8rem">${r.por_origem.map((o) => `${o.origem === 'online' ? `${ic('smartphone', 'ic-p')} Online` : `${ic('store', 'ic-p')} Balcão`}: ${o.vendas} vendas · ${brl(o.total)}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
+      <div class="cartao"><h3>${ic('package')} Estoque baixo</h3>${r.estoque_baixo.length ? `<table class="tabela">${r.estoque_baixo.slice(0, 12).map((p) => `<tr><td>${esc(p.nome)}</td><td class="direita"><span class="etiqueta vermelho num">${fmtQtd(p.estoque, p.unidade)}</span></td><td class="suave pequeno direita num">mín. ${fmtQtd(p.estoque_minimo, p.unidade)}</td></tr>`).join('')}</table>`
+        : `<div class="vazio-mini ok"><span class="circ">${ic('circle-check')}</span>Nenhum produto abaixo do mínimo.</div>`}</div>
     </div>
-    <div class="cartao" style="margin-top:1rem"><h3>Mais vendidos</h3><div class="rolagem-x">${r.top_produtos.length ? `<table class="tabela"><tr><th>Produto</th><th class="direita">Quantidade</th><th class="direita">Faturamento</th>${semCusto ? '' : '<th class="direita">Lucro</th>'}</tr>
-      ${r.top_produtos.map((t) => `<tr><td>${esc(t.nome)}</td><td class="direita num">${fmtQtd(t.quantidade, t.unidade)}</td><td class="direita num">${brl(t.total)}</td>${semCusto ? '' : `<td class="direita num">${t.custo ? brl(t.total - t.custo) : '—'}</td>`}</tr>`).join('')}</table>` : '<p class="suave">Sem vendas no período.</p>'}</div></div>`;
+    <div class="cartao" style="margin-top:1rem"><h3>${ic('trending-up')} Mais vendidos</h3><div class="rolagem-x">${r.top_produtos.length ? `<table class="tabela"><tr><th>Produto</th><th class="direita">Quantidade</th><th class="direita">Faturamento</th>${semCusto ? '' : '<th class="direita">Lucro</th>'}</tr>
+      ${r.top_produtos.map((t) => `<tr><td>${esc(t.nome)}</td><td class="direita num">${fmtQtd(t.quantidade, t.unidade)}</td><td class="direita num">${brl(t.total)}</td>${semCusto ? '' : `<td class="direita num">${t.custo ? brl(t.total - t.custo) : '—'}</td>`}</tr>`).join('')}</table>`
+        : `<div class="vazio-mini"><span class="circ">${ic('shopping-bag')}</span>Os produtos mais vendidos aparecem aqui.</div>`}</div></div>`;
+  contarNumeros($('#rel'));
+  // dica do gráfico (tooltip)
+  const barras = $('#barras');
+  if (barras) {
+    const dica = document.createElement('div'); dica.className = 'dica-grafico oculto'; barras.parentElement.appendChild(dica);
+    const mostrar = (b) => { const rb = b.getBoundingClientRect(), rp = barras.parentElement.getBoundingClientRect();
+      dica.innerHTML = `${esc(b.dataset.r)}<b>${brl(Number(b.dataset.v))}</b>`; dica.style.left = `${rb.left - rp.left + rb.width / 2}px`;
+      dica.style.top = `${Math.max(0, rb.top - rp.top - 6)}px`; dica.classList.remove('oculto'); };
+    barras.addEventListener('pointerover', (e) => { const b = e.target.closest('.b'); if (b) mostrar(b); });
+    barras.addEventListener('pointerleave', () => dica.classList.add('oculto'));
+  }
 }
 function diasDoPeriodo(p) {
   const fuso = S.loja.fuso_minutos * 60000;
@@ -1399,14 +1497,14 @@ async function telaAssistente(tela) {
   const chat = $('#chat');
   const desenharChat = () => {
     chat.innerHTML = S.iaHistorico.length ? S.iaHistorico.map((m) => `<div class="msg ${m.papel}">${m.papel === 'assistente' ? markdownSimples(m.texto) : esc(m.texto)}</div>`).join('')
-      : '<div class="vazio"><span class="ic">✨</span>Pergunte o que quiser sobre o seu negócio. Ex.: "quanto vendi de cimento esse mês?"</div>';
+      : `<div class="vazio"><span class="circ">${ic('sparkles')}</span>Pergunte o que quiser sobre o seu negócio. Ex.: "quanto vendi de cimento esse mês?"</div>`;
     chat.lastElementChild?.scrollIntoView({ block: 'nearest' });
   };
   desenharChat();
   try {
     const u = await api('ia');
     $('#ia-uso').textContent = u.ativa ? `${u.restantes} de ${u.limite} perguntas hoje` : '';
-    if (!u.ativa) $('#ia-aviso').innerHTML = '<div class="aviso">O assistente de IA ainda não foi ativado neste servidor (falta a chave da API).</div>';
+    if (!u.ativa) $('#ia-aviso').innerHTML = '<div class="aviso" style="display:block">O assistente de IA ainda não foi ativado neste servidor (falta a chave da API).</div>';
   } catch { /* segue */ }
   const perguntar = async (q) => {
     q = q.trim(); if (!q) return;
@@ -1420,7 +1518,7 @@ async function telaAssistente(tela) {
       const r = await api('ia', { metodo: 'POST', corpo: { pergunta: q, historico } });
       S.iaHistorico.push({ papel: 'assistente', texto: r.resposta });
       $('#ia-uso').textContent = `${r.restantes} perguntas restantes hoje`;
-    } catch (e) { S.iaHistorico.push({ papel: 'assistente', texto: `⚠️ ${e.message}` }); }
+    } catch (e) { S.iaHistorico.push({ papel: 'assistente', texto: `Não consegui responder: ${e.message}` }); }
     desenharChat();
   };
   $('#ia-f').addEventListener('submit', (e) => { e.preventDefault(); perguntar($('#ia-q').value); });
@@ -1432,14 +1530,14 @@ async function telaAjustes(tela) {
   const l = S.loja;
   const link = `${location.origin}/${l.slug}`;
   tela.innerHTML = `<div class="cabecalho-tela"><h2>Ajustes</h2></div>
-    <div class="cartao"><h3>🌐 Sua loja online</h3>
+    <div class="cartao"><h3>${ic('globe')} Sua loja online</h3>
       <p>Compartilhe este link no Instagram, WhatsApp ou num QR code no balcão:</p>
       <div class="linha" style="align-items:center"><input class="entrada" readonly value="${esc(link)}" style="flex:3" id="aj-link">
         <button class="bt" id="aj-copiar" style="flex:0 0 auto">Copiar</button><a class="bt primario" href="${esc(link)}" target="_blank" style="flex:0 0 auto">Abrir</a></div></div>
     ${dono() ? `<div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
-      <div><h3 style="margin:0">🧭 Ramo de atendimento</h3><p class="suave" style="margin:.3rem 0 0" id="aj-ramo">…</p></div>
+      <div><h3 style="margin:0">${ic('compass')} Ramo de atendimento</h3><p class="suave" style="margin:.3rem 0 0" id="aj-ramo">…</p></div>
       <button class="bt" id="aj-trocar-ramo">Trocar ramo ou tela do caixa</button></div></div>` : ''}
-    ${dono() ? `<div class="cartao"><h3>🏪 Dados da loja</h3><form id="f-loja">
+    ${dono() ? `<div class="cartao"><h3>${ic('store')} Dados da loja</h3><form id="f-loja">
       <div class="linha"><label class="campo"><span>Nome da loja</span><input class="entrada" name="nome" value="${esc(l.nome)}" maxlength="80" required></label>
         <label class="campo"><span>Endereço online</span><div class="prefixo"><span class="pre">${esc(location.host)}/</span><input class="entrada" name="slug" value="${esc(l.slug)}" maxlength="40"></div></label></div>
       <div class="linha"><label class="campo"><span>WhatsApp (recebe os pedidos)</span><input class="entrada" name="whatsapp" value="${esc(l.whatsapp || '')}" inputmode="tel"></label>
@@ -1459,16 +1557,19 @@ async function telaAjustes(tela) {
       <div class="linha"><label class="campo"><span>Taxa de entrega (R$)</span><input class="entrada" name="taxa_entrega" inputmode="decimal" value="${String(l.taxa_entrega || 0).replace('.', ',')}"></label>
         <label class="campo"><span>Pedido mínimo (R$)</span><input class="entrada" name="pedido_minimo" inputmode="decimal" value="${String(l.pedido_minimo || 0).replace('.', ',')}"></label></div>
       <button class="bt primario">Salvar dados da loja</button></form></div>
-    <div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center"><h3>👥 Usuários</h3><button class="bt mini primario" id="aj-novo-u">+ Novo usuário</button></div>
+    <div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${ic('users')} Usuários</h3><button class="bt mini primario" id="aj-novo-u">${ic('plus', 'ic-p')} Novo usuário</button></div>
       <p class="dica">Dono: tudo. Gerente: produtos, estoque, relatórios e assistente. Caixa: vender, pedidos e caixa.</p>
-      <div id="aj-usuarios" class="rolagem-x"><p class="suave">Carregando…</p></div></div>` : ''}
-    <div class="cartao"><h3>🔑 Minha conta</h3><p class="suave">${esc(S.usuario.nome)} · ${esc(S.usuario.email)} · ${esc(S.usuario.papel)}</p>
+      <div id="aj-usuarios" class="rolagem-x">${esqueleto()}</div></div>` : ''}
+    <div class="cartao"><label class="interruptor"><span><h3 style="margin:0">${ic('sparkles')} Som ao concluir a venda</h3><span class="suave pequeno">Um bip curto confirma cada venda. Vale só para este aparelho.</span></span>
+      <input type="checkbox" id="aj-som" ${somVendaLigado() ? 'checked' : ''} aria-label="Som ao concluir a venda"></label></div>
+    <div class="cartao"><h3>${ic('key-round')} Minha conta</h3><p class="suave">${esc(S.usuario.nome)} · ${esc(S.usuario.email)} · ${esc(S.usuario.papel)}</p>
       <form id="f-conta"><div class="linha">
         <label class="campo"><span>Senha atual</span><input class="entrada" type="password" name="senha_atual" required autocomplete="current-password"></label>
         <label class="campo"><span>Nova senha (opcional)</span><input class="entrada" type="password" name="senha_nova" minlength="8" autocomplete="new-password"></label>
         <label class="campo"><span>Novo PIN (opcional)</span><input class="entrada" type="password" name="pin_novo" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
         <button class="bt">Atualizar acesso</button></form></div>
     <div class="assinatura" style="margin-top:1.5rem">uma solução ${logoTak()} · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a> · ${botaoTema()}</div>`;
+  $('#aj-som').addEventListener('change', (e) => { guardar('vendai_som_venda', e.target.checked); if (e.target.checked) somVenda(); toast(e.target.checked ? 'Som da venda ligado.' : 'Som da venda desligado.'); });
   $('#aj-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado!', 'ok'); } catch { $('#aj-link').select(); } });
   $('#f-conta').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
@@ -1482,7 +1583,7 @@ async function telaAjustes(tela) {
   $('#aj-trocar-ramo').addEventListener('click', () => mostrarBoasVindas(false));
   carregarSegmentos().then((ss) => {
     const seg = ss.find((x) => x.id === l.segmento);
-    $('#aj-ramo').textContent = `${seg ? `${seg.icone} ${seg.nome}` : 'Não definido'} · tela do caixa: ${MODOS[l.modo_tela]?.n || 'Cardápio'}`;
+    $('#aj-ramo').textContent = `${seg ? seg.nome : 'Não definido'} · tela do caixa: ${MODOS[l.modo_tela]?.n || 'Cardápio'}`;
   }).catch(() => {});
   let logo = l.logo;
   const desenharLogo = () => { $('#aj-logo').style.backgroundImage = logo ? `url('${logo}')` : ''; };
@@ -1537,13 +1638,13 @@ function modalUsuario(u, depois) {
 // ============================================================ PLATAFORMA (administrador TAK Dev)
 async function telaPlataforma(tela) {
   tela.innerHTML = `<div class="cabecalho-tela"><h2>Plataforma VendAI</h2></div>
-    <div class="cartao"><h3>✉️ Convidar uma loja</h3>
+    <div class="cartao"><h3>${ic('mail')} Convidar uma loja</h3>
       <p class="suave">Só quem tem convite consegue criar uma loja. O link vale por 7 dias e serve para uma única loja.</p>
       <form id="f-conv" class="linha" style="align-items:flex-end"><label class="campo" style="flex:3;margin:0"><span>Para quem é (opcional)</span><input class="entrada" name="nota" maxlength="120" placeholder="Ex.: Mercado do João — Coxim"></label>
         <button class="bt primario" style="flex:0 0 auto">Gerar convite</button></form>
       <div id="conv-novo"></div></div>
-    <div class="cartao"><h3>Convites</h3><div class="rolagem-x" id="conv-lista"><p class="suave">Carregando…</p></div></div>
-    <div class="cartao"><h3>Lojas</h3><div class="rolagem-x" id="lojas-lista"><p class="suave">Carregando…</p></div></div>`;
+    <div class="cartao"><h3>${ic('inbox')} Convites</h3><div class="rolagem-x" id="conv-lista">${esqueleto()}</div></div>
+    <div class="cartao"><h3>${ic('store')} Lojas</h3><div class="rolagem-x" id="lojas-lista">${esqueleto()}</div></div>`;
   const carregar = async () => {
     const [{ convites }, { lojas }] = await Promise.all([api('admin/convites'), api('admin/lojas')]);
     const agora = new Date().toISOString();
@@ -1553,7 +1654,7 @@ async function telaPlataforma(tela) {
         : `<span class="etiqueta amarelo">aguardando</span> <span class="suave pequeno">até ${dataHora(c.expira_em)}</span>`;
       return `<tr><td>${esc(c.nota || '—')}</td><td>${dataHora(c.criado_em)}</td><td>${st}</td>
         <td class="direita">${!c.usado_em && !c.cancelado && c.expira_em >= agora ? `<button class="bt mini perigo" data-cancelar="${c.id}">Cancelar</button>` : ''}</td></tr>`;
-    }).join('')}</table>` : '<p class="suave">Nenhum convite ainda.</p>';
+    }).join('')}</table>` : `<div class="vazio-mini"><span class="circ">${ic('mail')}</span>Nenhum convite ainda.</div>`;
     $$('[data-cancelar]', $('#conv-lista')).forEach((b) => b.addEventListener('click', async () => {
       if (!(await confirmar('Cancelar este convite? O link deixa de funcionar.', { sim: 'Cancelar convite', perigo: true }))) return;
       await api(`admin/convites/${b.dataset.cancelar}`, { metodo: 'DELETE', corpo: {} }); carregar();
@@ -1571,7 +1672,7 @@ async function telaPlataforma(tela) {
       $('#conv-novo').innerHTML = `<div class="aviso ok" style="margin-top:1rem"><strong>Convite criado.</strong> Copie agora: o link não aparece de novo.
         <div class="linha" style="margin-top:.6rem;align-items:center"><input class="entrada" readonly value="${esc(r.link)}" id="conv-link" style="flex:3">
         <button type="button" class="bt" id="conv-copiar" style="flex:0 0 auto">Copiar</button>
-        <a class="bt verde" style="flex:0 0 auto" target="_blank" href="https://wa.me/?text=${encodeURIComponent(msg)}">Enviar no WhatsApp</a></div></div>`;
+        <a class="bt verde" style="flex:0 0 auto" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Enviar no WhatsApp</a></div></div>`;
       $('#conv-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(r.link); toast('Link copiado!', 'ok'); } catch { $('#conv-link').select(); } });
       e.target.reset(); carregar();
     } catch (err) { toast(err.message, 'erro'); }
