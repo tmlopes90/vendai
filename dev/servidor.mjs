@@ -30,7 +30,7 @@ if (existsSync(arqVars)) {
     if (m) env[m[1]] = m[2].replace(/^["']|["']$/g, '');
   }
 }
-for (const k of ['ANTHROPIC_API_KEY', 'IA_MODELO', 'IA_LIMITE']) if (process.env[k]) env[k] = process.env[k];
+for (const k of ['ANTHROPIC_API_KEY', 'IA_MODELO', 'IA_LIMITE', 'SETUP_TOKEN']) if (process.env[k]) env[k] = process.env[k];
 
 // ---- banco: SQLite com a mesma interface do D1
 await mkdir(DADOS, { recursive: true });

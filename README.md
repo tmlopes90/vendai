@@ -83,6 +83,15 @@ Cada `git push` na `main` publica sozinho. Mudanças no banco: criar um novo arq
 
 O usuário `tmlopes` (loja "TAK Dev (demonstração)") é o administrador da plataforma e vê a aba **Plataforma**, onde gera os convites.
 
+## Recuperar o acesso do administrador
+
+Se o administrador (`tmlopes`) esquecer a senha:
+1. Cloudflare → projeto `vendai` → **Settings** → **Variables and Secrets** → **Add** → tipo **Secret**, nome `SETUP_TOKEN`, valor = um código qualquer. Depois **Deployments** → **Retry deployment**.
+2. Na tela de login aparece **Recuperar acesso do administrador**: informar usuário, o código, a nova senha e o novo PIN.
+3. Apagar a variável `SETUP_TOKEN` e fazer **Retry deployment** de novo.
+
+Usuários das lojas: o dono redefine a senha e o PIN em **Ajustes → Usuários**.
+
 ## Servidor próprio (futuro)
 
 `dev/servidor.mjs` já roda o mesmo núcleo com SQLite e fotos em disco:
