@@ -113,7 +113,7 @@ textarea.entrada { min-height: 80px; resize: vertical; }
 .kpi { position: relative; }
 .kpi .rotulo { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--suave); font-weight: 600; letter-spacing: .01em; }
 .kpi .rotulo .bolha { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--cartao-2); border: 1px solid var(--borda); color: var(--texto); }
-.kpi .valor { font-size: 1.75rem; font-weight: 800; margin-top: .55rem; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.kpi .valor { font-size: clamp(1.3rem, 5.2vw, 1.75rem); overflow-wrap: anywhere; font-weight: 800; margin-top: .55rem; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .kpi .var { display: inline-flex; align-items: center; gap: .25rem; margin-top: .35rem; font-size: .78rem; font-weight: 700; padding: .12rem .45rem; border-radius: 999px; }
 .kpi .var.sobe { background: var(--verde-claro); color: var(--verde-texto); }
 .kpi .var.desce { background: var(--vermelho-claro); color: var(--vermelho-texto); }
@@ -587,6 +587,33 @@ main.conteudo.entra > * { animation: entraTela .22s var(--sai); }
 [data-tema="escuro"] kbd { background: #1c2029; }
 [data-tema="escuro"] .toast { background: #2a2f3a; }
 [data-tema="escuro"] ::placeholder { color: #6b7280; }
+
+/* ====================== TEMA DO PAINEL: "ARDÓSIA" ======================
+   Grafite médio azulado, mais suave que o escuro: o painel e o login usam só ele
+   (html.ardosia no index.html). A loja pública continua com o tema próprio. */
+html.ardosia {
+  --fundo: #262a32; --cartao: #30353f; --cartao-2: #363c47; --texto: #eef0f4; --suave: #b1b8c4; --borda: #414856; --borda-forte: #515a6a;
+  --laranja-claro: #45301f; --laranja-texto: #ffa56b; --verde-claro: #1d3a2a; --amarelo-claro: #3f3520;
+  --vermelho-claro: #45222a; --neutro-off: #3a404c; --neutro-off-texto: #8f96a3;
+  --sombra: 0 1px 2px rgba(0,0,0,.25), 0 4px 12px -6px rgba(0,0,0,.35);
+}
+html.ardosia nav.menu { background: #1b1e24; }
+html.ardosia nav.menu a.ativo { background: #2b2f38; }
+html.ardosia .entrada-lado { background: #1b1e24; }
+html.ardosia .ini { background: color-mix(in srgb, var(--c) 24%, #30353f) !important; color: color-mix(in srgb, var(--c) 40%, #fff) !important; }
+html.ardosia .esq { background-image: linear-gradient(90deg, #30353f 0, #3a404c 40%, #30353f 80%); }
+html.ardosia .vazio .circ, html.ardosia .vazio-mini .circ, html.ardosia .grafico-vazio .circ, html.ardosia .kpi .rotulo .bolha,
+html.ardosia kbd, html.ardosia .abas, html.ardosia .prefixo .pre { background: #363c47; }
+html.ardosia .linha-prod:hover, html.ardosia .bt:not(.primario):not(.verde):not(.escuro):not(.cheio):hover { background: #3a404c; }
+html.ardosia .bt.fantasma:hover { background: rgba(255,255,255,.07); }
+html.ardosia .produto-bloco .img, html.ardosia .mini-img, html.ardosia .linha-prod .mini,
+html.ardosia #fp-foto, html.ardosia #aj-logo { background-color: #3a404c !important; }
+html.ardosia .etiqueta, html.ardosia .kpi .var.igual, html.ardosia .barra-h .trilho { background: #3c4250; }
+html.ardosia .bt.escuro, html.ardosia .msg.usuario, html.ardosia .toast { background: #414856; border-color: #414856; }
+html.ardosia .vazio-mini.ok .circ { background: var(--verde-claro); border-color: #2a5a3d; }
+html.ardosia .aviso { border-color: #6b5420; }
+html.ardosia .fundo-modal { background: rgba(10,12,16,.55); }
+html.ardosia ::placeholder { color: #8f96a3; }
 
 /* movimento reduzido: tudo aparece direto, sem animação */
 @media (prefers-reduced-motion: reduce) {

@@ -23,16 +23,7 @@ const logoVendai = (cls = 'logo-vendai', estilo = '') =>
   `<img src="/img/vendai-logo.png" alt="VendAI" class="${cls} so-claro" style="${estilo}"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="${cls} so-escuro" style="${estilo}">`;
 const logoTak = (cls = 'logo-takdev', estilo = '') =>
   `<img src="/img/takdev-logo.png" alt="TAK Dev" class="${cls} so-claro" style="${estilo}"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="${cls} so-escuro" style="${estilo}">`;
-const temaAtual = () => (document.documentElement.dataset.tema === 'escuro' ? 'escuro' : 'claro');
-const rotuloTema = (t) => (t === 'escuro' ? `${ic('sun', 'ic-p')} Tema claro` : `${ic('moon', 'ic-p')} Tema escuro`);
-const botaoTema = () => `<button type="button" class="bt mini fantasma bt-tema" data-tema-bt>${rotuloTema(temaAtual())}</button>`;
-function aplicarTema(tema) {
-  if (tema === 'escuro') document.documentElement.dataset.tema = 'escuro'; else delete document.documentElement.dataset.tema;
-  try { localStorage.setItem('vendai_tema', tema); } catch { /* sem armazenamento */ }
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = tema === 'escuro' ? '#0e1014' : '#ffffff';
-  document.querySelectorAll('[data-tema-bt]').forEach((b) => { b.innerHTML = rotuloTema(tema); });
-}
-document.addEventListener('click', (e) => { if (e.target.closest('[data-tema-bt]')) aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro'); });
+// tema único do painel ("ardósia"): definido no index.html, sem botão de troca
 
 let UNIDADES = {
   un: { nome: 'Unidade', fracionada: false }, kg: { nome: 'Quilo', fracionada: true }, g: { nome: 'Grama', fracionada: true },
@@ -289,7 +280,7 @@ function mostrarEntrada(mensagem, aba = 'entrar') {
         <li>${ic('check')}Cardápio ou loja online com pedido pelo WhatsApp</li>
         <li>${ic('check')}Relatórios com assistente de inteligência artificial</li>
       </ul>
-      <span class="rodape assinatura">uma solução ${logoTak()} ${botaoTema()}</span>
+      <span class="rodape assinatura">uma solução ${logoTak()}</span>
     </section>
     <section class="entrada-form"><div class="caixa-form">
       ${CONVITE ? `<div class="abas"><button data-aba="entrar">Entrar</button><button data-aba="criar">Criar minha loja</button></div>` : '<h2 style="margin-bottom:1rem">Entrar</h2>'}
@@ -425,7 +416,7 @@ function montarPainel() {
       <button class="bt usuario" id="bt-sair" title="Sair"><span class="so-desktop">${ic('user')}<span class="nome">${esc(S.usuario.nome.split(' ')[0])}</span><span class="sep"></span></span>${ic('log-out', 'ic-p')}Sair</button>
     </header>
     <div class="casca">
-      <nav class="menu"><div id="menu"></div><div class="menu-rodape">${logoTak('', 'height:46px')}<div style="margin-top:.4rem">${botaoTema()}</div></div></nav>
+      <nav class="menu"><div id="menu"></div><div class="menu-rodape">${logoTak('', 'height:46px')}</div></nav>
       <main class="conteudo" id="tela"></main>
     </div>`;
   // no modo balcão (varejo) o foco é produto e caixa; pedidos online ficam depois
@@ -1568,7 +1559,7 @@ async function telaAjustes(tela) {
         <label class="campo"><span>Nova senha (opcional)</span><input class="entrada" type="password" name="senha_nova" minlength="8" autocomplete="new-password"></label>
         <label class="campo"><span>Novo PIN (opcional)</span><input class="entrada" type="password" name="pin_novo" inputmode="numeric" maxlength="6" autocomplete="off"></label></div>
         <button class="bt">Atualizar acesso</button></form></div>
-    <div class="assinatura" style="margin-top:1.5rem">uma solução ${logoTak()} · <a href="https://wa.me/5567976011298" target="_blank">Suporte no WhatsApp</a> · ${botaoTema()}</div>`;
+    <div class="assinatura" style="margin-top:1.5rem">uma solução ${logoTak()} · <a href="https://wa.me/5567976011298" target="_blank" rel="noopener">Suporte no WhatsApp</a></div>`;
   $('#aj-som').addEventListener('change', (e) => { guardar('vendai_som_venda', e.target.checked); if (e.target.checked) somVenda(); toast(e.target.checked ? 'Som da venda ligado.' : 'Som da venda desligado.'); });
   $('#aj-copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado!', 'ok'); } catch { $('#aj-link').select(); } });
   $('#f-conta').addEventListener('submit', async (e) => {
