@@ -37,6 +37,9 @@ const SIGLA = { un: 'un', kg: 'kg', g: 'g', l: 'L', ml: 'ml', m: 'm', m2: 'm²',
 const fracionada = (u) => !!UNIDADES[u]?.fracionada;
 const fmtQtd = (q, u) => `${Number(q).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${SIGLA[u] || u}`;
 
+const ORIGENS = { balcao: 'Balcão', online: 'Online', mesa: 'Mesa/comanda' };
+const origemRotulo = (o) => (o === 'online' ? `${ic('smartphone', 'ic-p')} Online` : o === 'mesa' ? `${ic('utensils', 'ic-p')} Mesa` : `${ic('store', 'ic-p')} Balcão`);
+const PAPEL_NOME = { dono: 'Dono', gerente: 'Gerente', caixa: 'Caixa', garcom: 'Garçom' };
 const FORMAS = {
   dinheiro: { n: 'Dinheiro', ic: 'banknote' }, pix: { n: 'Pix', ic: 'qr-code' }, debito: { n: 'Débito', ic: 'credit-card' },
   credito: { n: 'Crédito', ic: 'credit-card' }, outro: { n: 'Outro', ic: 'receipt' },
@@ -162,7 +165,12 @@ async function iniciar() {
     else mostrarEntrada();
   }
   setInterval(vigiarInatividade, 20000);
-  setInterval(() => { if (S.usuario && !S.bloqueada) { verificarPedidos(); sincronizarFila(); } }, 20000);
+  setInterval(() => {
+    if (!S.usuario || S.bloqueada) return;
+    if (!garcom()) verificarPedidos();
+    sincronizarFila();
+    if (telaAtual() === 'mesas' && !$('#modal')) atualizarMesas();
+  }, 20000);
 }
 
 function aplicarSessao(s) {
@@ -393,16 +401,24 @@ async function formCadastro(passo) {
 
 // ============================================================ painel
 const TELAS = [
+  { id: 'mesas', n: 'Mesas', ic: 'utensils', mesas: true, garcom: true },
   { id: 'vender', n: 'Vender', ic: 'shopping-cart' },
+  { id: 'cozinha', n: 'Cozinha', ic: 'utensils-crossed', mesas: true, garcom: true },
   { id: 'pedidos', n: 'Pedidos', ic: 'smartphone' },
   { id: 'produtos', n: 'Produtos', ic: 'package' },
   { id: 'caixa', n: 'Caixa', ic: 'wallet' },
   { id: 'relatorios', n: 'Relatórios', ic: 'chart-column', gestao: true },
   { id: 'assistente', n: 'Assistente', ic: 'sparkles', gestao: true },
-  { id: 'ajustes', n: 'Ajustes', ic: 'settings' },
+  { id: 'ajustes', n: 'Ajustes', ic: 'settings', garcom: true },
   { id: 'plataforma', n: 'Plataforma', ic: 'shield', admin: true },
 ];
-const telaAtual = () => { const t = location.hash.slice(1); return TELAS.some((x) => x.id === t && (!x.admin || S.usuario?.admin)) ? t : 'vender'; };
+const garcom = () => S.usuario?.papel === 'garcom';
+const podeVer = (t) => (!t.gestao || gestao()) && (!t.admin || S.usuario?.admin) && (!t.mesas || S.loja?.usa_mesas) && (!garcom() || t.garcom);
+const telaAtual = () => {
+  const t = location.hash.slice(1);
+  if (TELAS.some((x) => x.id === t && podeVer(x))) return t;
+  return garcom() || (S.loja?.usa_mesas && modoTela() === 'cardapio') ? 'mesas' : 'vender';
+};
 
 function montarPainel() {
   document.title = 'VendAI by TAK Dev';
@@ -420,9 +436,10 @@ function montarPainel() {
       <main class="conteudo" id="tela"></main>
     </div>`;
   // no modo balcão (varejo) o foco é produto e caixa; pedidos online ficam depois
-  const ordem = S.loja.modo_tela === 'balcao' ? ['vender', 'produtos', 'caixa', 'pedidos'] : ['vender', 'pedidos', 'produtos', 'caixa'];
+  const ordem = S.loja.modo_tela === 'balcao' ? ['vender', 'mesas', 'cozinha', 'produtos', 'caixa', 'pedidos']
+    : S.loja.usa_mesas ? ['mesas', 'vender', 'cozinha', 'pedidos', 'produtos', 'caixa'] : ['vender', 'pedidos', 'produtos', 'caixa'];
   const telas = [...TELAS].sort((a, b) => (ordem.indexOf(a.id) + 1 || 99) - (ordem.indexOf(b.id) + 1 || 99));
-  $('#menu').innerHTML = telas.filter((t) => (!t.gestao || gestao()) && (!t.admin || S.usuario.admin)).map((t) =>
+  $('#menu').innerHTML = telas.filter(podeVer).map((t) =>
     `<a href="#${t.id}" data-t="${t.id}">${ic(t.ic)}<span>${t.n}</span>${t.id === 'pedidos' ? '<span class="bolinha oculto" id="bolinha"></span>' : ''}</a>`).join('');
   $('#bt-sair').addEventListener('click', async () => { if (await confirmar('Deseja sair do VendAI neste aparelho?', { sim: 'Sair' })) sair(); });
   $('#bt-bloq').addEventListener('click', () => { mostrarBloqueio(); if (S.online) api('bloquear', { metodo: 'POST', corpo: {} }).catch(() => {}); });
@@ -431,7 +448,7 @@ function montarPainel() {
     renderizar();
     if (dono() && !S.loja.configurada) mostrarBoasVindas(true);
   });
-  verificarPedidos();
+  if (!garcom()) verificarPedidos();
   sincronizarFila();
 }
 
@@ -529,7 +546,9 @@ function renderizar() {
   const tela = $('#tela');
   tela.classList.remove('entra'); void tela.offsetWidth; tela.classList.add('entra');
   tela.innerHTML = '';
-  ({ vender: telaVender, pedidos: telaPedidos, produtos: telaProdutos, caixa: telaCaixa, relatorios: telaRelatorios, assistente: telaAssistente, ajustes: telaAjustes, plataforma: telaPlataforma })[t](tela);
+  if (t !== 'cozinha') pararCozinha();
+  if (t !== 'mesas') COMANDA.id = null;
+  ({ mesas: telaMesas, cozinha: telaCozinha, vender: telaVender, pedidos: telaPedidos, produtos: telaProdutos, caixa: telaCaixa, relatorios: telaRelatorios, assistente: telaAssistente, ajustes: telaAjustes, plataforma: telaPlataforma })[t](tela);
   window.scrollTo(0, 0);
 }
 
@@ -681,7 +700,7 @@ function adicionarProduto(p, qtd = null) {
 
 function precoComAdicionais(p, idx) { return n2(p.preco + idx.reduce((s, i) => s + (p.adicionais[i]?.preco || 0), 0)); }
 
-function modalItem(p, item) {
+function modalItem(p, item, destino) {
   const frac = fracionada(p.unidade);
   const pesoGrande = frac && modoTela() === 'balanca';
   const sel = new Set(item ? item.adicionais : []);
@@ -703,6 +722,7 @@ function modalItem(p, item) {
           produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: precoComAdicionais(p, adic),
           quantidade: frac ? n3(q) : Math.round(q), adicionais: adic, observacao: $('#mi-obs', m).value.trim(),
         };
+        if (destino) { destino(dados); return; }
         if (item) { Object.assign(item, dados); S.destaque = item.chave; } else { const chave = uuid(); S.carrinho.push({ chave, ...dados }); S.destaque = chave; }
         desenharCarrinho();
         setTimeout(() => $('#busca')?.focus(), 60);
@@ -927,16 +947,393 @@ async function sincronizarFila() {
 function imprimirCupom(v) {
   const linhas = v.itens.map((i) => `<tr><td colspan="2">${esc(i.nome)}</td></tr><tr><td>${fmtQtd(i.quantidade, i.unidade)} x ${brl(i.preco ?? i.preco_unit)}</td><td style="text-align:right">${brl(i.total ?? i.preco * i.quantidade)}</td></tr>`).join('');
   $('#cupom').innerHTML = `<div class="c"><strong>${esc(S.loja.nome)}</strong><br>${esc(S.loja.endereco || '')} ${esc(S.loja.cidade || '')}</div><hr>
-    <div>${v.numero ? `Venda nº ${v.numero}<br>` : ''}${new Date(v.quando).toLocaleString('pt-BR')}${v.cliente ? `<br>Cliente: ${esc(v.cliente)}` : ''}</div><hr>
+    ${v.titulo ? `<div class="c"><strong>${esc(v.titulo)}</strong></div><hr>` : ''}
+    <div>${v.comanda ? `${esc(v.comanda)}<br>` : ''}${v.numero ? `Venda nº ${v.numero}<br>` : ''}${new Date(v.quando).toLocaleString('pt-BR')}${v.cliente ? `<br>Cliente: ${esc(v.cliente)}` : ''}</div><hr>
     <table>${linhas}</table><hr>
     <table><tr><td>Subtotal</td><td style="text-align:right">${brl(v.subtotal)}</td></tr>
     ${v.desconto ? `<tr><td>Desconto</td><td style="text-align:right">-${brl(v.desconto)}</td></tr>` : ''}
     ${v.taxa ? `<tr><td>Entrega</td><td style="text-align:right">${brl(v.taxa)}</td></tr>` : ''}
+    ${v.servico ? `<tr><td>Serviço</td><td style="text-align:right">${brl(v.servico)}</td></tr>` : ''}
     <tr><td><strong>TOTAL</strong></td><td style="text-align:right"><strong>${brl(v.total)}</strong></td></tr>
-    <tr><td>${FORMAS[v.forma]?.n || ''}</td><td style="text-align:right">${v.forma === 'dinheiro' && v.recebido ? brl(v.recebido) : ''}</td></tr>
-    ${v.forma === 'dinheiro' && v.recebido > v.total ? `<tr><td>Troco</td><td style="text-align:right">${brl(v.recebido - v.total)}</td></tr>` : ''}</table><hr>
-    <div class="c">NÃO É DOCUMENTO FISCAL<br>VendAI · vendai.takdev.com.br</div>`;
+    ${v.pessoas > 1 ? `<tr><td>Por pessoa (${v.pessoas})</td><td style="text-align:right">${brl(v.total / v.pessoas)}</td></tr>` : ''}
+    ${v.pagamentos ? v.pagamentos.map((p) => `<tr><td>${FORMAS[p.forma]?.n || p.forma}</td><td style="text-align:right">${brl(p.recebido ?? p.valor)}</td></tr>`).join('')
+      + (v.troco ? `<tr><td>Troco</td><td style="text-align:right">${brl(v.troco)}</td></tr>` : '')
+    : `<tr><td>${FORMAS[v.forma]?.n || ''}</td><td style="text-align:right">${v.forma === 'dinheiro' && v.recebido ? brl(v.recebido) : ''}</td></tr>
+    ${v.forma === 'dinheiro' && v.recebido > v.total ? `<tr><td>Troco</td><td style="text-align:right">${brl(v.recebido - v.total)}</td></tr>` : ''}`}</table><hr>
+    <div class="c">${v.titulo ? 'CONFIRA ANTES DE PAGAR<br>' : ''}NÃO É DOCUMENTO FISCAL<br>VendAI · vendai.takdev.com.br</div>`;
   window.print();
+}
+
+// ============================================================ MESAS E COMANDAS
+const COMANDA = { id: null, novos: [], busca: '', cat: null };
+const STATUS_PREPARO = { pendente: 'Na fila', preparando: 'Preparando', pronto: 'Pronto', entregue: 'Entregue' };
+const minutosDesde = (iso) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+const fmtTempo = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`);
+
+async function telaMesas(tela) {
+  if (COMANDA.id) { telaComanda(tela); return; }
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Mesas</h2>
+      <div class="linha" style="flex:0 0 auto;gap:.5rem"><button class="bt" id="m-avulsa">+ Comanda avulsa</button></div></div>
+    <p class="suave pequeno">Toque numa mesa livre para abrir, ou numa ocupada para lançar mais itens e fechar a conta.</p>
+    <div id="m-grade"><p class="suave">Carregando…</p></div>`;
+  $('#m-avulsa').addEventListener('click', () => modalAbrirComanda(null));
+  atualizarMesas();
+}
+
+async function atualizarMesas() {
+  const el = $('#m-grade'); if (!el) return;
+  let d;
+  try { d = await api('mesas'); } catch (e) { el.innerHTML = `<div class="aviso erro">${esc(e.message)}</div>`; return; }
+  if (!$('#m-grade')) return;
+  if (!d.mesas.length && !d.avulsas.length) {
+    el.innerHTML = `<div class="vazio"><span class="circ">${ic('utensils')}</span>Nenhuma mesa cadastrada.${dono() ? '<br><a href="#ajustes">Criar as mesas em Ajustes</a>' : ' Peça ao dono para criar em Ajustes.'}</div>`;
+    return;
+  }
+  const card = (m, avulsa) => {
+    const ocupada = !!m.comanda_id;
+    const min = ocupada ? minutosDesde(m.aberta_em) : 0;
+    return `<button class="mesa ${ocupada ? 'ocupada' : ''} ${m.prontos ? 'tem-pronto' : ''}" ${ocupada ? `data-c="${m.comanda_id}"` : `data-m="${m.id}"`}>
+      <span class="mesa-nome">${avulsa ? ic('receipt', 'ic-p') : ''}${esc(m.nome)}</span>
+      ${ocupada ? `<span class="mesa-total">${brl(m.total || 0)}</span>
+        <span class="mesa-info">${fmtTempo(min)}${m.pessoas ? ` · ${m.pessoas} ${ic('user', 'ic-p')}` : ''}</span>
+        <span class="mesa-info">${m.prontos ? `<b class="pronto">${ic('circle-check', 'ic-p')} ${m.prontos} pronto${m.prontos > 1 ? 's' : ''}</b>` : m.na_cozinha ? `${ic('clock', 'ic-p')} ${m.na_cozinha} no preparo` : `${m.itens} ite${m.itens === 1 ? 'm' : 'ns'}`}</span>`
+        : '<span class="mesa-info">Livre</span>'}</button>`;
+  };
+  const ocupadas = d.mesas.filter((m) => m.comanda_id).length + d.avulsas.length;
+  el.innerHTML = `<p class="pequeno"><strong>${ocupadas}</strong> ocupada${ocupadas === 1 ? '' : 's'} · <strong>${d.mesas.length - d.mesas.filter((m) => m.comanda_id).length}</strong> livre${d.mesas.length - d.mesas.filter((m) => m.comanda_id).length === 1 ? '' : 's'}</p>
+    <div class="mesas-grade">${d.mesas.map((m) => card(m)).join('')}${d.avulsas.map((m) => card(m, true)).join('')}</div>`;
+  $$('[data-m]', el).forEach((b) => b.addEventListener('click', () => modalAbrirComanda(d.mesas.find((m) => m.id === Number(b.dataset.m)))));
+  $$('[data-c]', el).forEach((b) => b.addEventListener('click', () => abrirComanda(Number(b.dataset.c))));
+}
+
+function modalAbrirComanda(mesa) {
+  modal({
+    titulo: mesa ? `Abrir ${mesa.nome}` : 'Nova comanda avulsa',
+    corpo: `${mesa ? '' : '<label class="campo"><span>Nome ou número da comanda</span><input class="entrada" id="ac-nome" maxlength="40" autofocus placeholder="Ex.: Comanda 15, João, Balcão"></label>'}
+      <label class="campo"><span>Quantas pessoas? (opcional)</span><input class="entrada" id="ac-pes" inputmode="numeric" ${mesa ? 'autofocus' : ''} placeholder="Ajuda a dividir a conta"></label>`,
+    botoes: [{ texto: 'Cancelar' }, { texto: 'Abrir', classe: 'primario', acao: async (m) => {
+      try {
+        const r = await api('comandas', { metodo: 'POST', corpo: { mesa_id: mesa?.id, nome: $('#ac-nome', m)?.value, pessoas: lerNum($('#ac-pes', m).value) || undefined } });
+        fecharModal(); abrirComanda(r.id);
+      } catch (err) { toast(err.message, 'erro'); }
+      return false;
+    } }],
+    aoAbrir: (m) => m.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-b="1"]', m).click(); }),
+  });
+}
+
+function abrirComanda(id) {
+  if (COMANDA.id !== id) COMANDA.novos = [];
+  COMANDA.id = id;
+  if (telaAtual() !== 'mesas') location.hash = 'mesas'; else renderizar();
+}
+
+async function telaComanda(tela) {
+  let d;
+  try { d = await api(`comandas/${COMANDA.id}`); } catch (e) { toast(e.message, 'erro'); COMANDA.id = null; renderizar(); return; }
+  const c = d.comanda;
+  if (c.status !== 'aberta') { toast('Essa comanda já foi fechada.'); COMANDA.id = null; renderizar(); return; }
+  const ativos = d.itens.filter((i) => !i.cancelado);
+  const prontos = ativos.filter((i) => i.status_preparo === 'pronto').length;
+  tela.innerHTML = `<div class="cabecalho-tela"><div><button class="bt mini fantasma" id="cm-voltar">← Mesas</button>
+      <h2 style="margin:.2rem 0 0">${esc(c.mesa || c.comanda)}</h2>
+      <span class="suave pequeno">Aberta às ${hora(c.criado_em)} (${fmtTempo(minutosDesde(c.criado_em))})${c.pessoas ? ` · ${c.pessoas} pessoa${c.pessoas > 1 ? 's' : ''}` : ''}${c.aberta_por ? ` · ${esc(c.aberta_por)}` : ''}</span></div>
+      <div class="linha" style="flex:0 0 auto;gap:.4rem;flex-wrap:wrap">
+        <button class="bt mini" id="cm-pre">${ic('printer', 'ic-p')} Pré-conta</button>
+        ${c.mesa_id || true ? `<button class="bt mini" id="cm-transf">${ic('refresh-cw', 'ic-p')} Trocar mesa</button>` : ''}
+        ${gestao() ? '<button class="bt mini perigo" id="cm-cancelar">Cancelar comanda</button>' : ''}</div></div>
+    <div class="pdv">
+      <section class="pdv-produtos">
+        <input class="entrada" id="cm-busca" placeholder="Buscar produto" value="${esc(COMANDA.busca)}" autocomplete="off">
+        <div class="chips" id="cm-chips" style="margin:.6rem 0"></div>
+        <div id="cm-grade" class="produtos-grade"></div>
+      </section>
+      <aside class="pdv-carrinho cartao">
+        <h3 style="margin-top:0">Novos itens</h3>
+        <div id="cm-novos"></div>
+        <button class="bt primario grande" id="cm-enviar" style="width:100%;margin:.5rem 0 1rem">Enviar pedido</button>
+        <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Já lançados</h3>
+          ${prontos ? `<button class="bt mini" id="cm-entregue">Marcar ${prontos} entregue${prontos > 1 ? 's' : ''}</button>` : ''}</div>
+        <div id="cm-lancados">${ativos.length ? d.itens.map((i) => `<div class="item-comanda ${i.cancelado ? 'cancelado' : ''}">
+            <div><strong>${fmtQtd(i.quantidade, i.unidade)}</strong> ${esc(i.nome)}
+              ${i.adicionais.length ? `<br><span class="suave pequeno">+ ${esc(i.adicionais.map((a) => a.nome).join(', '))}</span>` : ''}
+              ${i.observacao ? `<br><span class="suave pequeno">${esc(i.observacao)}</span>` : ''}
+              <br><span class="pequeno ${i.status_preparo === 'pronto' ? 'pronto' : 'suave'}">${i.cancelado ? 'Cancelado' : STATUS_PREPARO[i.status_preparo] || ''} · ${hora(i.enviado_em || c.criado_em)}${i.garcom ? ` · ${esc(i.garcom)}` : ''}</span></div>
+            <div class="direita"><span class="num">${brl(i.total)}</span>${i.cancelado ? '' : `<br><button class="bt mini fantasma" data-cancel="${i.id}" title="Cancelar item">✕</button>`}</div></div>`).join('')
+          : '<p class="suave pequeno">Nada lançado ainda.</p>'}</div>
+        <div class="totais">
+          <div class="lin"><span>Consumo</span><strong>${brl(c.subtotal || 0)}</strong></div>
+          ${S.loja.taxa_servico_pct ? `<div class="lin suave"><span>Serviço (${String(S.loja.taxa_servico_pct).replace('.', ',')}%)</span><span>${brl((c.subtotal || 0) * S.loja.taxa_servico_pct / 100)}</span></div>` : ''}
+          <div class="lin"><strong>Total com serviço</strong><strong>${brl((c.subtotal || 0) * (1 + (S.loja.taxa_servico_pct || 0) / 100))}</strong></div></div>
+        ${garcom() ? '<p class="dica">Para fechar a conta, chame o caixa.</p>' : `<button class="bt verde grande" id="cm-fechar" style="width:100%" ${ativos.length ? '' : 'disabled'}>Fechar conta</button>`}
+      </aside></div>
+    <button class="cm-flutuante oculto" id="cm-flut"></button>`;
+  $('#cm-flut').addEventListener('click', () => $('#cm-novos').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  $('#cm-voltar').addEventListener('click', () => { if (COMANDA.novos.length && !confirm('Há itens que ainda não foram enviados. Sair mesmo assim?')) return; COMANDA.id = null; COMANDA.novos = []; renderizar(); });
+  $('#cm-busca').addEventListener('input', (e) => { COMANDA.busca = e.target.value; desenharGradeComanda(); });
+  desenharChipsComanda(); desenharGradeComanda(); desenharNovos();
+  $('#cm-enviar').addEventListener('click', () => enviarItensComanda(c));
+  $('#cm-pre').addEventListener('click', () => imprimirPreConta(c, ativos));
+  $('#cm-transf')?.addEventListener('click', () => modalTransferir(c));
+  $('#cm-cancelar')?.addEventListener('click', async () => {
+    const motivo = prompt('Motivo do cancelamento da comanda:'); if (motivo === null) return;
+    if (!(await confirmar(`Cancelar ${c.mesa || c.comanda} inteira? Os itens voltam para o estoque e nada é cobrado.`, { sim: 'Cancelar comanda', perigo: true }))) return;
+    try { await api(`comandas/${c.id}/cancelar`, { metodo: 'POST', corpo: { motivo } }); toast('Comanda cancelada.', 'ok'); COMANDA.id = null; renderizar(); } catch (err) { toast(err.message, 'erro'); }
+  });
+  $('#cm-entregue')?.addEventListener('click', async () => { try { await api(`comandas/${c.id}/entregar`, { metodo: 'POST', corpo: {} }); renderizar(); } catch (err) { toast(err.message, 'erro'); } });
+  $('#cm-fechar')?.addEventListener('click', () => modalFecharConta(c, ativos));
+  $$('[data-cancel]', $('#cm-lancados')).forEach((b) => b.addEventListener('click', async () => {
+    const it = d.itens.find((i) => i.id === Number(b.dataset.cancel));
+    const motivo = prompt(`Cancelar "${it.nome}"? Informe o motivo:`); if (motivo === null) return;
+    try { await api(`comandas/${c.id}/itens/${it.id}/cancelar`, { metodo: 'POST', corpo: { motivo } }); toast('Item cancelado.', 'ok'); renderizar(); } catch (err) { toast(err.message, 'erro'); }
+  }));
+}
+
+function desenharChipsComanda() {
+  const el = $('#cm-chips'); if (!el) return;
+  el.innerHTML = `<button class="chip ${!COMANDA.cat ? 'ativo' : ''}" data-c="">Todos</button>` +
+    S.categorias.map((c) => `<button class="chip ${COMANDA.cat === c.id ? 'ativo' : ''}" data-c="${c.id}">${c.icone || ''} ${esc(c.nome)}</button>`).join('');
+  $$('.chip', el).forEach((b) => b.addEventListener('click', () => { COMANDA.cat = b.dataset.c ? Number(b.dataset.c) : null; desenharChipsComanda(); desenharGradeComanda(); }));
+}
+
+function desenharGradeComanda() {
+  const el = $('#cm-grade'); if (!el) return;
+  const t = COMANDA.busca.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const lista = S.produtos.filter((p) => (!COMANDA.cat || p.categoria_id === COMANDA.cat)
+    && (!t || p.nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(t) || (p.codigo_barras || '').includes(t)));
+  el.innerHTML = lista.length ? lista.slice(0, 300).map((p) => `<button class="produto-bloco" data-id="${p.id}">${imgProduto(p)}
+      <div class="info"><span class="nome">${esc(p.nome)}</span>${p.setor ? `<span class="estq">${p.setor === 'bar' ? 'Bar' : 'Cozinha'}</span>` : ''}
+      <span class="preco">${brl(p.preco)}</span></div></button>`).join('')
+    : `<div class="vazio" style="grid-column:1/-1"><span class="circ">${ic('search')}</span>Nenhum produto encontrado.</div>`;
+  $$('.produto-bloco', el).forEach((b) => b.addEventListener('click', () => {
+    const p = S.produtos.find((x) => x.id === Number(b.dataset.id));
+    if (fracionada(p.unidade) || p.adicionais?.length) { modalItem(p, null, (dados) => { COMANDA.novos.push({ chave: uuid(), ...dados }); desenharNovos(); }); return; }
+    const ex = COMANDA.novos.find((i) => i.produto_id === p.id && !i.adicionais.length && !i.observacao);
+    if (ex) ex.quantidade += 1;
+    else COMANDA.novos.push({ chave: uuid(), produto_id: p.id, nome: p.nome, unidade: p.unidade, preco: p.preco, quantidade: 1, adicionais: [], observacao: '' });
+    desenharNovos();
+  }));
+}
+
+function desenharNovos() {
+  const el = $('#cm-novos'); if (!el) return;
+  $('#cm-enviar').disabled = !COMANDA.novos.length;
+  const fl = $('#cm-flut');
+  if (fl) {
+    const qtd = COMANDA.novos.length;
+    fl.classList.toggle('oculto', !qtd);
+    fl.innerHTML = `${ic('receipt', 'ic-p')} ${qtd} ite${qtd === 1 ? 'm' : 'ns'} · ${brl(COMANDA.novos.reduce((s, i) => s + i.preco * i.quantidade, 0))} <strong>Ver e enviar ↓</strong>`;
+  }
+  if (!COMANDA.novos.length) { el.innerHTML = '<p class="suave pequeno">Toque nos produtos para montar o pedido.</p>'; return; }
+  const total = COMANDA.novos.reduce((s, i) => s + i.preco * i.quantidade, 0);
+  el.innerHTML = COMANDA.novos.map((i) => {
+    const p = S.produtos.find((x) => x.id === i.produto_id);
+    return `<div class="item-comanda novo"><div><strong>${esc(i.nome)}</strong>
+      ${i.adicionais.length ? `<br><span class="suave pequeno">+ ${esc(i.adicionais.map((a) => p?.adicionais?.[a]?.nome).filter(Boolean).join(', '))}</span>` : ''}
+      ${i.observacao ? `<br><span class="suave pequeno">${esc(i.observacao)}</span>` : ''}
+      <br><button class="bt mini fantasma" data-obs="${i.chave}">${ic('notebook-pen', 'ic-p')} Observação</button></div>
+      <div class="direita"><div class="qtd-ctrl"><button class="bt mini" data-menos="${i.chave}">−</button><span>${fmtQtd(i.quantidade, i.unidade)}</span><button class="bt mini" data-mais="${i.chave}">+</button></div>
+      <span class="num">${brl(i.preco * i.quantidade)}</span></div></div>`;
+  }).join('') + `<div class="lin" style="display:flex;justify-content:space-between;margin-top:.4rem"><span>A enviar</span><strong>${brl(total)}</strong></div>`;
+  const achar = (k) => COMANDA.novos.find((i) => i.chave === k);
+  $$('[data-mais]', el).forEach((b) => b.addEventListener('click', () => { const i = achar(b.dataset.mais); i.quantidade = fracionada(i.unidade) ? n3(i.quantidade + 0.1) : i.quantidade + 1; desenharNovos(); }));
+  $$('[data-menos]', el).forEach((b) => b.addEventListener('click', () => {
+    const i = achar(b.dataset.menos); const passo = fracionada(i.unidade) ? 0.1 : 1;
+    if (i.quantidade - passo <= 0.0001) COMANDA.novos = COMANDA.novos.filter((x) => x !== i); else i.quantidade = n3(i.quantidade - passo);
+    desenharNovos();
+  }));
+  $$('[data-obs]', el).forEach((b) => b.addEventListener('click', () => {
+    const i = achar(b.dataset.obs); const o = prompt('Observação para a cozinha (ex.: sem cebola, ponto da carne):', i.observacao || '');
+    if (o !== null) { i.observacao = o.trim().slice(0, 140); desenharNovos(); }
+  }));
+}
+
+async function enviarItensComanda(c) {
+  if (!COMANDA.novos.length) return;
+  const b = $('#cm-enviar'); b.disabled = true; b.textContent = 'Enviando…';
+  const itens = COMANDA.novos.map((i) => ({ produto_id: i.produto_id, quantidade: i.quantidade, adicionais: i.adicionais, observacao: i.observacao }));
+  try {
+    const r = await api(`comandas/${c.id}/itens`, { metodo: 'POST', corpo: { itens } });
+    const enviados = COMANDA.novos;
+    COMANDA.novos = [];
+    toast(r.cozinha ? `Pedido enviado. ${r.cozinha} item(ns) foram para o preparo.` : 'Itens lançados.', 'ok');
+    if (r.cozinha && ler('vendai_imprime_producao', false)) imprimirProducao(c, enviados.filter((i) => S.produtos.find((p) => p.id === i.produto_id)?.setor));
+    renderizar();
+  } catch (err) { toast(err.message, 'erro'); b.disabled = false; b.textContent = 'Enviar pedido'; }
+}
+
+function imprimirProducao(c, itens) {
+  if (!itens.length) return;
+  $('#cupom').innerHTML = `<div class="c"><strong style="font-size:1.3em">${esc(c.mesa || c.comanda)}</strong><br>${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(S.usuario.nome.split(' ')[0])}</div><hr>
+    ${itens.map((i) => { const p = S.produtos.find((x) => x.id === i.produto_id); return `<div style="font-size:1.15em;margin:.3em 0"><strong>${fmtQtd(i.quantidade, i.unidade)} ${esc(i.nome)}</strong>
+      ${i.adicionais.length ? `<br>+ ${esc(i.adicionais.map((a) => p?.adicionais?.[a]?.nome).filter(Boolean).join(', '))}` : ''}${i.observacao ? `<br>** ${esc(i.observacao)} **` : ''}</div>`; }).join('')}<hr>
+    <div class="c">VIA DE PRODUÇÃO</div>`;
+  window.print();
+}
+
+function imprimirPreConta(c, ativos) {
+  const subtotal = c.subtotal || 0;
+  const servico = Math.round(subtotal * (S.loja.taxa_servico_pct || 0)) / 100;
+  imprimirCupom({ titulo: 'PRÉ-CONTA', comanda: c.mesa || c.comanda, quando: new Date().toISOString(), subtotal, servico, total: subtotal + servico,
+    pessoas: c.pessoas, pagamentos: [], itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) });
+}
+
+async function modalTransferir(c) {
+  const { mesas } = await api('mesas');
+  const livres = mesas.filter((m) => !m.comanda_id);
+  if (!livres.length) { toast('Não há mesa livre para trocar.', 'erro'); return; }
+  modal({
+    titulo: `Trocar ${c.mesa || c.comanda} de mesa`,
+    corpo: `<p class="suave">Escolha a mesa de destino:</p><div class="mesas-grade">${livres.map((m) => `<button class="mesa" data-m="${m.id}"><span class="mesa-nome">${esc(m.nome)}</span></button>`).join('')}</div>`,
+    botoes: [{ texto: 'Cancelar' }],
+    aoAbrir: (m) => $$('[data-m]', m).forEach((b) => b.addEventListener('click', async () => {
+      try { await api(`comandas/${c.id}/transferir`, { metodo: 'POST', corpo: { mesa_id: Number(b.dataset.m) } }); fecharModal(); toast('Mesa trocada.', 'ok'); renderizar(); }
+      catch (err) { toast(err.message, 'erro'); }
+    })),
+  });
+}
+
+function modalFecharConta(c, ativos) {
+  const subtotal = n2(c.subtotal || 0);
+  const pct = S.loja.taxa_servico_pct || 0;
+  let pags = [{ forma: 'pix', valor: '' }];
+  const calc = (m) => {
+    const servico = $('#fc-serv', m)?.checked ? n2(subtotal * pct / 100) : 0;
+    const desconto = Math.min(lerNum($('#fc-desc', m).value) || 0, subtotal);
+    const total = n2(subtotal - desconto + servico);
+    const pago = n2(pags.reduce((s, p) => s + (lerNum(p.valor) || 0), 0));
+    return { servico, desconto, total, pago, falta: n2(total - pago) };
+  };
+  const desenhar = (m) => {
+    const r = calc(m);
+    $('#fc-pags', m).innerHTML = pags.map((p, i) => `<div class="linha" style="align-items:center;margin-bottom:.4rem">
+      <select class="entrada" data-f="${i}">${Object.entries(FORMAS).map(([k, f]) => `<option value="${k}" ${p.forma === k ? 'selected' : ''}>${f.n}</option>`).join('')}</select>
+      <input class="entrada" data-v="${i}" inputmode="decimal" placeholder="${brl(Math.max(r.falta, 0))}" value="${esc(p.valor)}">
+      ${pags.length > 1 ? `<button type="button" class="bt mini fantasma" data-x="${i}" style="flex:0 0 auto">✕</button>` : ''}</div>`).join('');
+    $$('[data-f]', m).forEach((s) => s.addEventListener('change', () => { pags[Number(s.dataset.f)].forma = s.value; }));
+    $$('[data-v]', m).forEach((s) => s.addEventListener('input', () => { pags[Number(s.dataset.v)].valor = s.value; resumo(m); }));
+    $$('[data-x]', m).forEach((s) => s.addEventListener('click', () => { pags.splice(Number(s.dataset.x), 1); desenhar(m); }));
+    resumo(m);
+  };
+  const resumo = (m) => {
+    const r = calc(m);
+    const pes = Math.max(1, Math.round(lerNum($('#fc-pes', m).value) || 1));
+    $('#fc-res', m).innerHTML = `${r.servico ? `<div class="lin"><span>Serviço</span><span>${brl(r.servico)}</span></div>` : ''}
+      ${r.desconto ? `<div class="lin"><span>Desconto</span><span>− ${brl(r.desconto)}</span></div>` : ''}
+      <div class="lin"><strong>Total</strong><strong style="font-size:1.3em">${brl(r.total)}</strong></div>
+      ${pes > 1 ? `<div class="lin"><span>Dividido por ${pes}</span><strong>${brl(r.total / pes)} cada</strong></div>` : ''}
+      <div class="lin"><span>${r.falta > 0.004 ? 'Falta receber' : r.falta < -0.004 ? 'Troco' : 'Pago'}</span><strong class="${r.falta > 0.004 ? 'erro-txt' : ''}">${brl(Math.abs(r.falta))}</strong></div>`;
+  };
+  modal({
+    titulo: `Fechar ${c.mesa || c.comanda}`, largo: true,
+    corpo: `<div class="totais" style="margin-top:0"><div class="lin"><span>Consumo (${ativos.length} ite${ativos.length === 1 ? 'm' : 'ns'})</span><strong>${brl(subtotal)}</strong></div></div>
+      ${pct ? `<label class="check"><input type="checkbox" id="fc-serv" checked> Cobrar taxa de serviço (${String(pct).replace('.', ',')}% = ${brl(subtotal * pct / 100)})</label>` : ''}
+      <div class="linha"><label class="campo"><span>Desconto (R$)</span><input class="entrada" id="fc-desc" inputmode="decimal" placeholder="0,00"></label>
+        <label class="campo"><span>Dividir por quantas pessoas?</span><input class="entrada" id="fc-pes" inputmode="numeric" value="${c.pessoas || 1}"></label></div>
+      <h3>Pagamento</h3><div id="fc-pags"></div>
+      <div class="linha" style="gap:.4rem;flex-wrap:wrap"><button type="button" class="bt mini" id="fc-add">+ Outra forma</button>
+        <button type="button" class="bt mini" id="fc-div">Dividir igual entre as formas</button></div>
+      <div class="totais" id="fc-res"></div>
+      <label class="campo"><span>Nome do cliente (opcional)</span><input class="entrada" id="fc-cli" maxlength="80"></label>
+      <label class="check"><input type="checkbox" id="fc-imp" ${ler('vendai_imprime_fechamento', false) ? 'checked' : ''}> Imprimir cupom</label>`,
+    botoes: [{ texto: 'Voltar' }, { texto: 'Receber e fechar', classe: 'verde', acao: async (m) => {
+      const r = calc(m);
+      // forma única sem valor digitado = paga o total
+      const lista = pags.map((p) => ({ forma: p.forma, valor: lerNum(p.valor) || 0 }));
+      if (lista.length === 1 && !lista[0].valor) lista[0].valor = r.total;
+      const pago = n2(lista.reduce((s, p) => s + p.valor, 0));
+      if (pago < r.total - 0.004) { toast(`Falta receber ${brl(r.total - pago)}.`, 'erro'); return false; }
+      const imp = $('#fc-imp', m).checked; guardar('vendai_imprime_fechamento', imp);
+      try {
+        const res = await api(`comandas/${c.id}/fechar`, { metodo: 'POST', corpo: {
+          pagamentos: lista, desconto: r.desconto, cobrar_servico: !!$('#fc-serv', m)?.checked, cliente_nome: $('#fc-cli', m).value } });
+        fecharModal();
+        if (imp) imprimirCupom({ numero: c.id, comanda: c.mesa || c.comanda, quando: new Date().toISOString(), cliente: $('#fc-cli', m).value, subtotal, desconto: r.desconto,
+          servico: res.taxa_servico, total: res.total, pagamentos: lista.map((p) => ({ forma: p.forma, recebido: p.valor })), troco: res.troco,
+          itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) });
+        toast(res.troco ? `Conta fechada. Troco: ${brl(res.troco)}` : 'Conta fechada.', 'ok');
+        COMANDA.id = null; COMANDA.novos = []; renderizar();
+      } catch (err) {
+        if (err.dados?.caixa_fechado) { fecharModal(); modalAbrirCaixa(() => modalFecharConta(c, ativos)); return false; }
+        toast(err.message, 'erro');
+      }
+      return false;
+    } }],
+    aoAbrir: (m) => {
+      desenhar(m);
+      m.addEventListener('input', (e) => { if (['fc-desc', 'fc-pes'].includes(e.target.id)) resumo(m); });
+      $('#fc-serv', m)?.addEventListener('change', () => desenhar(m));
+      $('#fc-add', m).addEventListener('click', () => {
+        const r = calc(m); pags.push({ forma: 'dinheiro', valor: r.falta > 0 ? String(r.falta).replace('.', ',') : '' }); desenhar(m);
+      });
+      $('#fc-div', m).addEventListener('click', () => {
+        const r = calc(m); const n = pags.length; const parte = Math.floor((r.total / n) * 100) / 100;
+        pags = pags.map((p, i) => ({ ...p, valor: String(i === n - 1 ? n2(r.total - parte * (n - 1)) : parte).replace('.', ',') }));
+        desenhar(m);
+      });
+    },
+  });
+}
+
+// ============================================================ COZINHA (KDS)
+const KDS = { setor: ler('vendai_kds_setor', ''), timer: null, vistos: null };
+function pararCozinha() { if (KDS.timer) { clearInterval(KDS.timer); KDS.timer = null; } KDS.vistos = null; }
+
+async function telaCozinha(tela) {
+  tela.innerHTML = `<div class="cabecalho-tela"><h2>Cozinha</h2>
+      <div class="linha" style="flex:0 0 auto;gap:.4rem;align-items:center">
+        <div class="chips" style="margin:0">${[['', 'Tudo'], ['cozinha', 'Cozinha'], ['bar', 'Bar']].map(([k, n]) => `<button class="chip ${KDS.setor === k ? 'ativo' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
+        <button class="bt mini" id="kds-tela" title="Tela cheia">${ic('layout-grid', 'ic-p')} Tela cheia</button></div></div>
+    <p class="suave pequeno">Toque no item para mudar: na fila → preparando → pronto. Atualiza sozinho a cada 8 segundos, com aviso sonoro quando chega pedido.
+      <label class="check" style="display:inline-flex;margin:0 0 0 .6rem"><input type="checkbox" id="kds-imp" ${ler('vendai_imprime_producao', false) ? 'checked' : ''}> Imprimir via de produção ao enviar (neste aparelho)</label></p>
+    <div id="kds" class="kds"><p class="suave">Carregando…</p></div>`;
+  $$('[data-s]', tela).forEach((b) => b.addEventListener('click', () => { KDS.setor = b.dataset.s; guardar('vendai_kds_setor', KDS.setor); KDS.vistos = null; telaCozinha(tela); }));
+  $('#kds-imp').addEventListener('change', (e) => guardar('vendai_imprime_producao', e.target.checked));
+  $('#kds-tela').addEventListener('click', () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); });
+  pararCozinha();
+  await atualizarCozinha();
+  KDS.timer = setInterval(() => { if (!S.bloqueada && telaAtual() === 'cozinha') atualizarCozinha(); }, 8000);
+}
+
+async function atualizarCozinha() {
+  const el = $('#kds'); if (!el) return;
+  let d;
+  try { d = await api('cozinha' + (KDS.setor ? `?setor=${KDS.setor}` : '')); } catch (e) { el.innerHTML = `<div class="aviso erro">${esc(e.message)}</div>`; return; }
+  if (!$('#kds')) return;
+  const ids = new Set(d.itens.map((i) => i.id));
+  if (KDS.vistos && [...ids].some((id) => !KDS.vistos.has(id))) { bip(); toast('Novo pedido na cozinha!', 'ok'); }
+  KDS.vistos = ids;
+  if (!d.itens.length) { el.innerHTML = `<div class="vazio"><span class="circ">${ic('circle-check')}</span>Nenhum pedido em preparo.</div>`; return; }
+  const grupos = new Map();
+  d.itens.forEach((i) => {
+    const k = `${i.venda_id}|${i.enviado_em.slice(0, 16)}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(i);
+  });
+  el.innerHTML = [...grupos.values()].map((itens) => {
+    const a = itens[0];
+    const min = minutosDesde(a.enviado_em);
+    const titulo = a.origem === 'mesa' ? (a.mesa || a.comanda) : a.origem === 'online' ? `Online #${a.venda_id}${a.cliente_nome ? ` · ${a.cliente_nome}` : ''}` : `Balcão #${a.venda_id}${a.cliente_nome ? ` · ${a.cliente_nome}` : ''}`;
+    return `<div class="kds-card ${min >= 20 ? 'atrasado' : min >= 10 ? 'atencao' : ''}">
+      <div class="kds-topo"><strong>${esc(titulo)}</strong><span>${fmtTempo(min)}</span></div>
+      <div class="suave pequeno">${hora(a.enviado_em)}${a.garcom ? ` · ${esc(a.garcom)}` : ''}${a.origem === 'online' ? ` · ${a.entrega ? 'Entrega' : 'Retirada'}` : ''}</div>
+      ${itens.map((i) => `<button class="kds-item ${i.status_preparo}" data-i="${i.id}" data-st="${i.status_preparo}">
+        <span class="kds-q">${Number(i.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}${i.unidade === 'un' || i.unidade === 'porcao' ? 'x' : ` ${SIGLA[i.unidade] || i.unidade}`}</span>
+        <span class="kds-n">${esc(i.nome)}${KDS.setor ? '' : ` <span class="suave pequeno">· ${i.setor === 'bar' ? 'bar' : 'cozinha'}</span>`}
+          ${i.adicionais.length ? `<br><small>+ ${esc(i.adicionais.map((x) => x.nome).join(', '))}</small>` : ''}
+          ${i.observacao ? `<br><small class="kds-obs">${esc(i.observacao)}</small>` : ''}</span>
+        <span class="kds-st">${i.status_preparo === 'preparando' ? 'preparando' : 'na fila'}</span></button>`).join('')}
+      <button class="bt verde" data-pronto="${a.venda_id}" style="width:100%;margin-top:.5rem">${ic('check', 'ic-p')} Tudo pronto</button></div>`;
+  }).join('');
+  $$('[data-i]', el).forEach((b) => b.addEventListener('click', async () => {
+    const prox = b.dataset.st === 'pendente' ? 'preparando' : 'pronto';
+    b.disabled = true;
+    try { await api(`cozinha/itens/${b.dataset.i}`, { metodo: 'POST', corpo: { status: prox } }); atualizarCozinha(); } catch (err) { toast(err.message, 'erro'); b.disabled = false; }
+  }));
+  $$('[data-pronto]', el).forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await api(`cozinha/vendas/${b.dataset.pronto}/pronto`, { metodo: 'POST', corpo: { setor: KDS.setor || undefined } }); atualizarCozinha(); } catch (err) { toast(err.message, 'erro'); b.disabled = false; }
+  }));
 }
 
 // ============================================================ CAIXA
@@ -1028,17 +1425,17 @@ async function telaCaixa(tela) {
   try {
     const v = await api('vendas?periodo=hoje');
     $('#vendas-hoje').innerHTML = v.vendas.length ? `<table class="tabela"><tr><th>Nº</th><th>Hora</th><th>Origem</th><th>Pagamento</th><th class="direita">Total</th><th></th></tr>
-      ${v.vendas.map((x) => `<tr><td>${x.id}</td><td>${hora(x.criado_em)}</td><td>${x.origem === 'online' ? `${ic('smartphone', 'ic-p')}Online` : `${ic('store', 'ic-p')}Balcão`}${x.offline ? ' <span class="etiqueta amarelo">offline</span>' : ''}</td>
-        <td>${FORMAS[x.forma_pagamento]?.n || '—'}</td><td class="direita num">${x.status === 'cancelada' ? `<s>${brl(x.total)}</s> <span class="etiqueta vermelho">cancelada</span>` : brl(x.total)}</td>
+      ${v.vendas.map((x) => `<tr><td>${x.id}</td><td>${hora(x.criado_em)}</td><td>${origemRotulo(x.origem)}${x.comanda ? ` <span class="suave pequeno">${esc(x.comanda)}</span>` : ''}${x.offline ? ' <span class="etiqueta amarelo">offline</span>' : ''}</td>
+        <td>${FORMAS[x.forma_pagamento]?.n || (x.forma_pagamento === 'misto' ? 'Várias formas' : '—')}</td><td class="direita num">${x.status === 'cancelada' ? `<s>${brl(x.total)}</s> <span class="etiqueta vermelho">cancelada</span>` : brl(x.total)}</td>
         <td class="direita"><button class="bt mini" data-v="${x.id}">Ver</button></td></tr>`).join('')}</table>` : `<div class="vazio-mini"><span class="circ">${ic('receipt')}</span>Nenhuma venda hoje ainda.</div>`;
     $$('[data-v]', $('#vendas-hoje')).forEach((b) => b.addEventListener('click', () => verVenda(Number(b.dataset.v), () => telaCaixa(tela))));
   } catch (e) { $('#vendas-hoje').innerHTML = `<p class="suave">${esc(e.message)}</p>`; }
 }
 
 async function verVenda(id, depois) {
-  const { venda: v, itens } = await api(`vendas/${id}`);
+  const { venda: v, itens, pagamentos = [] } = await api(`vendas/${id}`);
   const botoes = [{ texto: `${ic('printer', 'ic-p')} Reimprimir`, acao: () => {
-    imprimirCupom({ numero: v.id, quando: v.criado_em, cliente: v.cliente_nome, subtotal: v.subtotal, desconto: v.desconto, taxa: v.taxa_entrega, total: v.total, forma: v.forma_pagamento, recebido: v.valor_pago, itens: itens.map((i) => ({ ...i, preco: i.preco_unit })) });
+    imprimirCupom({ numero: v.id, quando: v.concluido_em || v.criado_em, cliente: v.cliente_nome, comanda: v.comanda, subtotal: v.subtotal, desconto: v.desconto, taxa: v.taxa_entrega, servico: v.taxa_servico, total: v.total, forma: v.forma_pagamento, recebido: v.valor_pago, pagamentos: pagamentos.length > 1 ? pagamentos : null, troco: v.troco, itens: itens.filter((i) => !i.cancelado).map((i) => ({ ...i, preco: i.preco_unit })) });
     return false;
   } }];
   if (gestao() && v.status !== 'cancelada') {
@@ -1051,12 +1448,14 @@ async function verVenda(id, depois) {
   }
   modal({
     titulo: `Venda nº ${v.id}`,
-    corpo: `<p class="suave">${dataHora(v.criado_em)} · ${esc(v.usuario || '')} · ${v.origem === 'online' ? 'Online' : 'Balcão'} ${v.status === 'cancelada' ? '<span class="etiqueta vermelho">cancelada</span>' : ''}</p>
+    corpo: `<p class="suave">${dataHora(v.criado_em)} · ${esc(v.usuario || '')} · ${ORIGENS[v.origem] || 'Balcão'}${v.comanda ? ` · ${esc(v.comanda)}` : ''} ${v.status === 'cancelada' ? '<span class="etiqueta vermelho">cancelada</span>' : ''}</p>
       ${v.cliente_nome ? `<p>Cliente: <strong>${esc(v.cliente_nome)}</strong></p>` : ''}
-      <table class="tabela">${itens.map((i) => `<tr><td>${esc(i.nome)}${i.adicionais.length ? `<br><span class="suave pequeno">${esc(i.adicionais.map((a) => a.nome).join(', '))}</span>` : ''}</td><td class="num">${fmtQtd(i.quantidade, i.unidade)}</td><td class="direita num">${brl(i.total)}</td></tr>`).join('')}</table>
+      <table class="tabela">${itens.map((i) => `<tr style="${i.cancelado ? 'text-decoration:line-through;opacity:.55' : ''}"><td>${esc(i.nome)}${i.adicionais.length ? `<br><span class="suave pequeno">${esc(i.adicionais.map((a) => a.nome).join(', '))}</span>` : ''}</td><td class="num">${fmtQtd(i.quantidade, i.unidade)}</td><td class="direita num">${brl(i.total)}</td></tr>`).join('')}</table>
       <div class="totais">${v.desconto ? `<div class="lin"><span>Desconto</span><span>− ${brl(v.desconto)}</span></div>` : ''}
+        ${v.taxa_servico ? `<div class="lin"><span>Taxa de serviço</span><span>${brl(v.taxa_servico)}</span></div>` : ''}
         <div class="lin"><strong>Total</strong><strong>${brl(v.total)}</strong></div>
-        <div class="lin"><span>${FORMAS[v.forma_pagamento]?.n || ''}</span><span>${v.troco ? 'Troco ' + brl(v.troco) : ''}</span></div></div>
+        ${pagamentos.length > 1 ? pagamentos.map((p) => `<div class="lin"><span>${FORMAS[p.forma]?.n || p.forma}</span><span>${brl(p.valor)}</span></div>`).join('') : ''}
+        <div class="lin"><span>${pagamentos.length > 1 ? '' : FORMAS[v.forma_pagamento]?.n || ''}</span><span>${v.troco ? 'Troco ' + brl(v.troco) : ''}</span></div></div>
       ${v.observacao ? `<p class="pequeno suave">${esc(v.observacao)}</p>` : ''}`,
     botoes,
   });
@@ -1250,6 +1649,11 @@ function modalProduto(p) {
       </div>
       <label class="campo"><span>Descrição (aparece na loja online)</span><textarea class="entrada" name="descricao" maxlength="500">${esc(p.descricao || '')}</textarea></label>
       <label class="check"><input type="checkbox" name="online" ${p.online ? 'checked' : ''}> Mostrar na loja online</label>
+      <label class="campo"><span>Preparo</span><select class="entrada" name="setor">
+        <option value="">Pronto para entregar (não vai para a cozinha)</option>
+        <option value="cozinha" ${p.setor === 'cozinha' ? 'selected' : ''}>Cozinha prepara</option>
+        <option value="bar" ${p.setor === 'bar' ? 'selected' : ''}>Bar prepara</option></select>
+        <div class="dica">Itens da cozinha ou do bar aparecem na tela Cozinha quando o garçom envia o pedido.</div></label>
       <h3 style="margin-top:.5rem">Adicionais / opcionais</h3>
       <p class="dica" style="margin-top:-.3rem">Ex.: bacon, borda recheada, embalagem para presente. O cliente escolhe na hora.</p>
       <div id="fp-adic"></div>
@@ -1269,7 +1673,7 @@ function modalProduto(p) {
         const corpo = {
           nome: f.nome.value, categoria_id: f.categoria_id.value ? Number(f.categoria_id.value) : null, unidade: f.unidade.value,
           preco, custo: lerNum(f.custo.value) || 0, codigo_barras: f.codigo_barras.value, controla_estoque: f.controla_estoque.checked,
-          estoque_minimo: lerNum(f.estoque_minimo.value) || 0, descricao: f.descricao.value, online: f.online.checked, foto: foto || '',
+          estoque_minimo: lerNum(f.estoque_minimo.value) || 0, descricao: f.descricao.value, online: f.online.checked, foto: foto || '', setor: f.setor.value || null,
           adicionais: adicionais.filter((a) => a.nome.trim()).map((a) => ({ nome: a.nome, preco: lerNum(a.preco) || 0 })),
         };
         if (novo) corpo.estoque = lerNum(f.estoque.value) || 0;
@@ -1433,7 +1837,7 @@ async function telaRelatorios(tela) {
     <div class="grade" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:1rem">
       <div class="cartao"><h3>${ic('credit-card')} Formas de pagamento</h3>${r.por_forma.length ? r.por_forma.map((f) => `<div class="barra-h"><span class="r">${FORMAS[f.forma] ? ic(FORMAS[f.forma].ic, 'ic-p') : ''}${FORMAS[f.forma]?.n || f.forma}</span><span class="trilho"><i style="width:${(f.total / maxF) * 100}%"></i></span><span class="v">${brl(f.total)}</span></div>`).join('')
         : `<div class="vazio-mini"><span class="circ">${ic('credit-card')}</span>Nenhum pagamento no período.</div>`}
-        ${r.por_origem.length ? `<p class="pequeno suave" style="margin-top:.8rem">${r.por_origem.map((o) => `${o.origem === 'online' ? `${ic('smartphone', 'ic-p')} Online` : `${ic('store', 'ic-p')} Balcão`}: ${o.vendas} vendas · ${brl(o.total)}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
+        ${r.por_origem.length ? `<p class="pequeno suave" style="margin-top:.8rem">${r.por_origem.map((o) => `${origemRotulo(o.origem)}: ${o.vendas} vendas · ${brl(o.total)}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
       <div class="cartao"><h3>${ic('package')} Estoque baixo</h3>${r.estoque_baixo.length ? `<table class="tabela">${r.estoque_baixo.slice(0, 12).map((p) => `<tr><td>${esc(p.nome)}</td><td class="direita"><span class="etiqueta vermelho num">${fmtQtd(p.estoque, p.unidade)}</span></td><td class="suave pequeno direita num">mín. ${fmtQtd(p.estoque_minimo, p.unidade)}</td></tr>`).join('')}</table>`
         : `<div class="vazio-mini ok"><span class="circ">${ic('circle-check')}</span>Nenhum produto abaixo do mínimo.</div>`}</div>
     </div>
@@ -1548,12 +1952,20 @@ async function telaAjustes(tela) {
       <div class="linha"><label class="campo"><span>Taxa de entrega (R$)</span><input class="entrada" name="taxa_entrega" inputmode="decimal" value="${String(l.taxa_entrega || 0).replace('.', ',')}"></label>
         <label class="campo"><span>Pedido mínimo (R$)</span><input class="entrada" name="pedido_minimo" inputmode="decimal" value="${String(l.pedido_minimo || 0).replace('.', ',')}"></label></div>
       <button class="bt primario">Salvar dados da loja</button></form></div>
+    <div class="cartao"><h3>${ic('utensils')} Mesas e comandas</h3>
+      <p class="dica" style="margin-top:-.3rem">Para restaurante, bar e lanchonete com consumo no local: o garçom abre a mesa, lança os pedidos, a cozinha vê na tela dela e o caixa fecha a conta.</p>
+      <form id="f-mesas">
+        <label class="check"><input type="checkbox" name="usa_mesas" ${l.usa_mesas ? 'checked' : ''}> Usar mesas e comandas</label>
+        <div class="linha"><label class="campo"><span>Taxa de serviço (%)</span><input class="entrada" name="taxa_servico_pct" inputmode="decimal" value="${String(l.taxa_servico_pct ?? 10).replace('.', ',')}"><div class="dica">Sugerida no fechamento; o caixa pode tirar se o cliente pedir.</div></label>
+          <label class="campo"><span>Quantas mesas tem o salão?</span><input class="entrada" name="qtd" inputmode="numeric" placeholder="Ex.: 20"><div class="dica">Cria Mesa 1, Mesa 2… (as que já existem são mantidas).</div></label></div>
+        <button class="bt primario">Salvar mesas</button></form>
+      <div id="aj-mesas" style="margin-top:.8rem"></div></div>
     <div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${ic('users')} Usuários</h3><button class="bt mini primario" id="aj-novo-u">${ic('plus', 'ic-p')} Novo usuário</button></div>
-      <p class="dica">Dono: tudo. Gerente: produtos, estoque, relatórios e assistente. Caixa: vender, pedidos e caixa.</p>
+      <p class="dica">Dono: tudo. Gerente: produtos, estoque, relatórios e assistente. Caixa: vender, pedidos, caixa e fechar contas. Garçom: abre mesas e lança pedidos (não recebe pagamento).</p>
       <div id="aj-usuarios" class="rolagem-x">${esqueleto()}</div></div>` : ''}
     <div class="cartao"><label class="interruptor"><span><h3 style="margin:0">${ic('sparkles')} Som ao concluir a venda</h3><span class="suave pequeno">Um bip curto confirma cada venda. Vale só para este aparelho.</span></span>
       <input type="checkbox" id="aj-som" ${somVendaLigado() ? 'checked' : ''} aria-label="Som ao concluir a venda"></label></div>
-    <div class="cartao"><h3>${ic('key-round')} Minha conta</h3><p class="suave">${esc(S.usuario.nome)} · ${esc(S.usuario.email)} · ${esc(S.usuario.papel)}</p>
+    <div class="cartao"><h3>${ic('key-round')} Minha conta</h3><p class="suave">${esc(S.usuario.nome)} · ${esc(S.usuario.email)} · ${PAPEL_NOME[S.usuario.papel] || esc(S.usuario.papel)}</p>
       <form id="f-conta"><div class="linha">
         <label class="campo"><span>Senha atual</span><input class="entrada" type="password" name="senha_atual" required autocomplete="current-password"></label>
         <label class="campo"><span>Nova senha (opcional)</span><input class="entrada" type="password" name="senha_nova" minlength="8" autocomplete="new-password"></label>
@@ -1596,11 +2008,42 @@ async function telaAjustes(tela) {
   const carregarUsuarios = async () => {
     const { usuarios } = await api('usuarios');
     $('#aj-usuarios').innerHTML = `<table class="tabela"><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th></th></tr>${usuarios.map((u) => `<tr>
-      <td>${esc(u.nome)} ${u.ativo ? '' : '<span class="etiqueta vermelho">inativo</span>'}</td><td>${esc(u.email)}</td><td>${esc(u.papel)}</td>
+      <td>${esc(u.nome)} ${u.ativo ? '' : '<span class="etiqueta vermelho">inativo</span>'}</td><td>${esc(u.email)}</td><td>${PAPEL_NOME[u.papel] || esc(u.papel)}</td>
       <td class="direita">${u.id !== S.usuario.id ? `<button class="bt mini" data-u="${u.id}">Editar</button>` : '<span class="suave pequeno">você</span>'}</td></tr>`).join('')}</table>`;
     $$('[data-u]', $('#aj-usuarios')).forEach((b) => b.addEventListener('click', () => modalUsuario(usuarios.find((u) => u.id === Number(b.dataset.u)), carregarUsuarios)));
   };
   $('#aj-novo-u').addEventListener('click', () => modalUsuario(null, carregarUsuarios));
+  const carregarMesasAj = async () => {
+    if (!S.loja.usa_mesas) { $('#aj-mesas').innerHTML = ''; return; }
+    const { mesas } = await api('mesas');
+    $('#aj-mesas').innerHTML = mesas.length ? `<div class="chips">${mesas.map((m) => `<span class="chip">${esc(m.nome)}
+      <button type="button" class="bt mini fantasma" data-ren="${m.id}" title="Renomear">✏️</button><button type="button" class="bt mini fantasma" data-rm="${m.id}" title="Remover">✕</button></span>`).join('')}
+      <button type="button" class="chip" id="aj-mesa-nova">+ Mesa avulsa</button></div>` : '<p class="suave pequeno">Nenhuma mesa criada ainda.</p>';
+    $$('[data-rm]', $('#aj-mesas')).forEach((b) => b.addEventListener('click', async () => {
+      try { await api(`mesas/${b.dataset.rm}`, { metodo: 'DELETE' }); carregarMesasAj(); } catch (err) { toast(err.message, 'erro'); }
+    }));
+    $$('[data-ren]', $('#aj-mesas')).forEach((b) => b.addEventListener('click', async () => {
+      const nome = prompt('Novo nome da mesa:', mesas.find((m) => m.id === Number(b.dataset.ren))?.nome || '');
+      if (!nome) return;
+      try { await api(`mesas/${b.dataset.ren}`, { metodo: 'PUT', corpo: { nome } }); carregarMesasAj(); } catch (err) { toast(err.message, 'erro'); }
+    }));
+    $('#aj-mesa-nova')?.addEventListener('click', async () => {
+      const nome = prompt('Nome da mesa (ex.: Varanda 1, Balcão 3):'); if (!nome) return;
+      try { await api('mesas', { metodo: 'POST', corpo: { nome } }); carregarMesasAj(); } catch (err) { toast(err.message, 'erro'); }
+    });
+  };
+  carregarMesasAj().catch(() => {});
+  $('#f-mesas').addEventListener('submit', async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      const qtd = Math.round(lerNum(f.qtd.value) || 0);
+      const r = await api('loja', { metodo: 'PUT', corpo: { usa_mesas: f.usa_mesas.checked || qtd > 0, taxa_servico_pct: lerNum(f.taxa_servico_pct.value) || 0 } });
+      if (qtd > 0) await api('mesas/gerar', { metodo: 'POST', corpo: { quantidade: qtd } });
+      S.loja = { ...r, usa_mesas: f.usa_mesas.checked || qtd > 0 };
+      guardar('vendai_sessao', { ...ler('vendai_sessao', {}), loja: S.loja });
+      toast('Mesas salvas.', 'ok'); montarPainel();
+    } catch (err) { toast(err.message, 'erro'); }
+  });
   carregarUsuarios().catch((e) => { $('#aj-usuarios').textContent = e.message; });
 }
 
@@ -1611,7 +2054,7 @@ function modalUsuario(u, depois) {
     corpo: `<form id="fu">
       <label class="campo"><span>Nome</span><input class="entrada" name="nome" value="${esc(u?.nome || '')}" required autofocus></label>
       ${novo ? '<label class="campo"><span>E-mail (login)</span><input class="entrada" type="email" name="email" required></label>' : ''}
-      <label class="campo"><span>Papel</span><select class="entrada" name="papel">${['caixa', 'gerente', 'dono'].map((p) => `<option ${u?.papel === p ? 'selected' : ''} value="${p}">${p}</option>`).join('')}</select></label>
+      <label class="campo"><span>Papel</span><select class="entrada" name="papel">${['garcom', 'caixa', 'gerente', 'dono'].map((p) => `<option ${(u?.papel || 'caixa') === p ? 'selected' : ''} value="${p}">${PAPEL_NOME[p]}</option>`).join('')}</select></label>
       <div class="linha"><label class="campo"><span>${novo ? 'Senha' : 'Nova senha (opcional)'}</span><input class="entrada" type="password" name="senha" minlength="8" ${novo ? 'required' : ''} autocomplete="new-password"></label>
         <label class="campo"><span>${novo ? 'PIN (4 a 6 números)' : 'Novo PIN (opcional)'}</span><input class="entrada" type="password" name="pin" inputmode="numeric" maxlength="6" ${novo ? 'required' : ''} autocomplete="off"></label></div>
       ${novo ? '' : `<label class="check"><input type="checkbox" name="ativo" ${u.ativo ? 'checked' : ''}> Usuário ativo</label>`}

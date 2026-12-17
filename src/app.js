@@ -40,6 +40,7 @@ const TODOS = {};
 const GESTAO = { papeis: ['dono', 'gerente'] };
 const DONO = { papeis: ['dono'] };
 const ADMIN = { admin: true };
+const FECHA_CONTA = { papeis: ['dono', 'gerente', 'caixa'] };
 
 export async function tratarRequisicao(req, ambiente) {
   const url = new URL(req.url);
@@ -103,6 +104,7 @@ function lojaPublica(l) {
     cidade: l.cidade, logo: l.logo, cor: l.cor, aceita_pedidos: !!l.aceita_pedidos, faz_entrega: !!l.faz_entrega,
     faz_retirada: !!l.faz_retirada, taxa_entrega: l.taxa_entrega, pedido_minimo: l.pedido_minimo, horario: l.horario,
     fuso_minutos: l.fuso_minutos, configurada: !!l.configurada, modo_tela: l.modo_tela || 'cardapio',
+    usa_mesas: !!l.usa_mesas, taxa_servico_pct: l.taxa_servico_pct ?? 10,
   };
 }
 
@@ -349,13 +351,14 @@ rota('PUT', 'loja', DONO, async (ctx) => {
   const bool = (v, atual) => (v === undefined ? atual : v ? 1 : 0);
   await exec(ctx.db,
     `UPDATE lojas SET nome=?, slug=?, whatsapp=?, endereco=?, cidade=?, cor=?, logo=?, aceita_pedidos=?, faz_entrega=?,
-     faz_retirada=?, taxa_entrega=?, pedido_minimo=?, horario=? WHERE id=?`,
+     faz_retirada=?, taxa_entrega=?, pedido_minimo=?, horario=?, usa_mesas=?, taxa_servico_pct=? WHERE id=?`,
     nome, slug, soDigitos(b.whatsapp ?? l.whatsapp).slice(0, 13) || null, txt(b.endereco ?? l.endereco, 160) || null,
     txt(b.cidade ?? l.cidade, 80) || null, cor, logo, bool(b.aceita_pedidos, l.aceita_pedidos),
     bool(b.faz_entrega, l.faz_entrega), bool(b.faz_retirada, l.faz_retirada),
     r2(num(b.taxa_entrega, { min: 0, max: 1000, padrao: l.taxa_entrega })),
     r2(num(b.pedido_minimo, { min: 0, max: 100000, padrao: l.pedido_minimo })),
-    txt(b.horario ?? l.horario, 200) || null, l.id);
+    txt(b.horario ?? l.horario, 200) || null, bool(b.usa_mesas, l.usa_mesas),
+    r2(num(b.taxa_servico_pct, { min: 0, max: 30, padrao: l.taxa_servico_pct ?? 10 })), l.id);
   return lojaPublica(await lojaDaSessao(ctx));
 });
 
@@ -375,7 +378,7 @@ rota('GET', 'usuarios', DONO, async (ctx) => ({
     ctx.sessao.loja_id),
 }));
 
-const PAPEIS = ['dono', 'gerente', 'caixa'];
+const PAPEIS = ['dono', 'gerente', 'caixa', 'garcom'];
 
 rota('POST', 'usuarios', DONO, async (ctx) => {
   const b = ctx.body;
@@ -443,10 +446,10 @@ async function importarCatalogo(db, lojaId, segmentoId) {
     for (const [nome, unidade, preco, descricao, adicionais] of c.produtos) {
       if (jaTem.has(nome.toLowerCase())) continue;
       stmts.push(db.prepare(
-        `INSERT INTO produtos (loja_id, categoria_id, nome, descricao, unidade, preco, controla_estoque, adicionais, criado_em, atualizado_em)
-         VALUES (?,?,?,?,?,?,?,?,?,?)`
+        `INSERT INTO produtos (loja_id, categoria_id, nome, descricao, unidade, preco, controla_estoque, adicionais, setor, criado_em, atualizado_em)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)`
       ).bind(lojaId, idCat.get(c.nome.toLowerCase()) || null, nome, descricao || null, unidade, preco,
-        0, adicionais ? JSON.stringify(adicionais) : null, t, t));
+        0, adicionais ? JSON.stringify(adicionais) : null, c.estoque === false ? 'cozinha' : null, t, t));
     }
   }
   if (stmts.length) await db.batch(stmts);
@@ -498,9 +501,11 @@ function formatarProduto(p) {
 rota('GET', 'produtos', TODOS, async (ctx) => ({
   produtos: (await todos(ctx.db,
     `SELECT id, categoria_id, nome, descricao, unidade, preco, custo, controla_estoque, estoque, estoque_minimo,
-     codigo_barras, foto, adicionais, online, ativo, atualizado_em FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY nome`,
+     codigo_barras, foto, adicionais, online, ativo, setor, atualizado_em FROM produtos WHERE loja_id = ? AND ativo = 1 ORDER BY nome`,
     ctx.sessao.loja_id)).map(formatarProduto),
 }));
+
+const SETORES = ['cozinha', 'bar'];
 
 async function validarProduto(ctx, b, atual = {}) {
   const nome = txt(b.nome ?? atual.nome, 120);
@@ -535,6 +540,7 @@ async function validarProduto(ctx, b, atual = {}) {
     controla_estoque: bool(b.controla_estoque, atual.controla_estoque, 1),
     estoque_minimo: r3(num(b.estoque_minimo, { min: 0, max: 1e9, padrao: atual.estoque_minimo ?? 0 })),
     online: bool(b.online, atual.online, 1),
+    setor: b.setor === undefined ? (atual.setor ?? null) : (SETORES.includes(b.setor) ? b.setor : null),
   };
 }
 
@@ -544,9 +550,9 @@ rota('POST', 'produtos', GESTAO, async (ctx) => {
   const inicial = r3(num(ctx.body.estoque, { min: -1e9, max: 1e9, padrao: 0 }));
   const r = await exec(ctx.db,
     `INSERT INTO produtos (loja_id, categoria_id, nome, descricao, unidade, preco, custo, controla_estoque, estoque,
-     estoque_minimo, codigo_barras, foto, adicionais, online, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+     estoque_minimo, codigo_barras, foto, adicionais, online, setor, criado_em, atualizado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ctx.sessao.loja_id, p.categoria_id, p.nome, p.descricao, p.unidade, p.preco, p.custo, p.controla_estoque, inicial,
-    p.estoque_minimo, p.codigo_barras, p.foto, p.adicionais, p.online, t, t);
+    p.estoque_minimo, p.codigo_barras, p.foto, p.adicionais, p.online, p.setor, t, t);
   const id = r.meta.last_row_id;
   if (inicial && p.controla_estoque) {
     await exec(ctx.db, `INSERT INTO estoque_movimentos (loja_id, produto_id, tipo, quantidade, saldo, referencia, usuario_id, criado_em)
@@ -561,9 +567,9 @@ rota('PUT', 'produtos/:id', GESTAO, async (ctx) => {
   const p = await validarProduto(ctx, ctx.body, atual);
   await exec(ctx.db,
     `UPDATE produtos SET categoria_id=?, nome=?, descricao=?, unidade=?, preco=?, custo=?, controla_estoque=?, estoque_minimo=?,
-     codigo_barras=?, foto=?, adicionais=?, online=?, atualizado_em=? WHERE id=?`,
+     codigo_barras=?, foto=?, adicionais=?, online=?, setor=?, atualizado_em=? WHERE id=?`,
     p.categoria_id, p.nome, p.descricao, p.unidade, p.preco, p.custo, p.controla_estoque, p.estoque_minimo,
-    p.codigo_barras, p.foto, p.adicionais, p.online, agora(), atual.id);
+    p.codigo_barras, p.foto, p.adicionais, p.online, p.setor, agora(), atual.id);
   if (atual.foto && atual.foto !== p.foto) await apagarFoto(ctx, atual.foto);
   return { ok: true };
 });
@@ -672,7 +678,7 @@ async function calcularItens(db, lojaId, itensEntrada, { publico = false } = {})
       : [];
     const unit = r2(p.preco + escolhidos.reduce((s, a) => s + (a.preco || 0), 0));
     linhas.push({
-      produto: p, produto_id: p.id, nome: p.nome, unidade: p.unidade, quantidade: q, preco_unit: unit,
+      produto: p, produto_id: p.id, nome: p.nome, unidade: p.unidade, quantidade: q, preco_unit: unit, setor: p.setor || null,
       custo_unit: p.custo || 0, adicionais: escolhidos.length ? JSON.stringify(escolhidos) : null,
       observacao: txt(it.observacao, 140) || null, total: r2(unit * q),
     });
@@ -709,11 +715,51 @@ function comandosEstoque(db, lojaId, itens, sinal, tipo, referencia, usuarioId, 
   return cmds;
 }
 
-function comandosItens(db, lojaId, uuid, linhas) {
+// Itens com setor (cozinha/bar) entram como "pendente" e aparecem na tela da cozinha.
+function comandosItens(db, lojaId, uuid, linhas, t, usuarioId = null) {
   return linhas.map((l) => db.prepare(
-    `INSERT INTO venda_itens (venda_id, loja_id, produto_id, nome, unidade, quantidade, preco_unit, custo_unit, adicionais, observacao, total)
-     VALUES ((SELECT id FROM vendas WHERE uuid = ?),?,?,?,?,?,?,?,?,?,?)`
-  ).bind(uuid, lojaId, l.produto_id, l.nome, l.unidade, l.quantidade, l.preco_unit, l.custo_unit, l.adicionais, l.observacao, l.total));
+    `INSERT INTO venda_itens (venda_id, loja_id, produto_id, nome, unidade, quantidade, preco_unit, custo_unit, adicionais, observacao, total,
+       setor, status_preparo, enviado_em, usuario_id)
+     VALUES ((SELECT id FROM vendas WHERE uuid = ?),?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+  ).bind(uuid, lojaId, l.produto_id, l.nome, l.unidade, l.quantidade, l.preco_unit, l.custo_unit, l.adicionais, l.observacao, l.total,
+    l.setor, l.setor ? 'pendente' : null, t, usuarioId));
+}
+
+function comandoPagamento(db, lojaId, uuid, p, caixaId, usuarioId, t) {
+  return db.prepare(
+    `INSERT INTO venda_pagamentos (venda_id, loja_id, forma, valor, recebido, troco, caixa_id, usuario_id, criado_em)
+     VALUES ((SELECT id FROM vendas WHERE uuid = ?),?,?,?,?,?,?,?,?)`
+  ).bind(uuid, lojaId, p.forma, p.valor, p.recebido ?? p.valor, p.troco || 0, caixaId, usuarioId, t);
+}
+
+// Valida a lista de pagamentos. Só dinheiro pode passar do total (vira troco).
+function normalizarPagamentos(lista, total) {
+  if (!Array.isArray(lista) || !lista.length) erro(400, 'Informe o pagamento.');
+  const pags = lista.slice(0, 10).map((p) => {
+    if (!FORMAS_PAGAMENTO.includes(p?.forma)) erro(400, 'Forma de pagamento inválida.');
+    const valor = r2(num(p.valor, { min: 0, max: 1e7, padrao: 0 }));
+    return { forma: p.forma, valor, recebido: valor, troco: 0 };
+  }).filter((p) => p.valor > 0);
+  const soma = r2(pags.reduce((s, p) => s + p.valor, 0));
+  if (soma < total - 0.009) erro(400, `Falta receber R$ ${(total - soma).toFixed(2).replace('.', ',')}.`);
+  let sobra = r2(soma - total);
+  if (sobra > 0) {
+    const dinheiro = [...pags].reverse().find((p) => p.forma === 'dinheiro' && p.valor >= sobra);
+    if (!dinheiro) erro(400, 'O valor pago passou do total. Só o pagamento em dinheiro pode ter troco.');
+    dinheiro.troco = sobra;
+    dinheiro.valor = r2(dinheiro.valor - sobra);
+  }
+  return { pags, troco: sobra, recebido: soma };
+}
+
+function comandoRecalcular(db, vendaId) {
+  return db.prepare(
+    `UPDATE vendas SET
+       subtotal = COALESCE((SELECT SUM(total) FROM venda_itens WHERE venda_id = ? AND cancelado = 0), 0),
+       custo_total = COALESCE((SELECT SUM(quantidade * custo_unit) FROM venda_itens WHERE venda_id = ? AND cancelado = 0), 0),
+       total = ROUND(COALESCE((SELECT SUM(total) FROM venda_itens WHERE venda_id = ? AND cancelado = 0), 0) - desconto + taxa_servico, 2)
+     WHERE id = ?`
+  ).bind(vendaId, vendaId, vendaId, vendaId);
 }
 
 async function caixaAberto(db, lojaId) {
@@ -722,7 +768,7 @@ async function caixaAberto(db, lojaId) {
 
 const UUID_OK = /^[A-Za-z0-9-]{8,64}$/;
 
-rota('POST', 'vendas', TODOS, async (ctx) => {
+rota('POST', 'vendas', FECHA_CONTA, async (ctx) => {
   const b = ctx.body;
   const lojaId = ctx.sessao.loja_id;
   if (!UUID_OK.test(b.uuid || '')) erro(400, 'Identificador da venda inválido.');
@@ -758,34 +804,38 @@ rota('POST', 'vendas', TODOS, async (ctx) => {
        VALUES (?,?,'balcao','concluida',?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)`
     ).bind(lojaId, b.uuid, caixa?.id || null, u, txt(b.cliente_nome, 80) || null, soDigitos(b.cliente_telefone).slice(0, 13) || null,
       subtotal, desconto, total, custo, forma, valorPago, troco, txt(b.observacao, 300) || null, offline ? 1 : 0, quando, quando),
-    ...comandosItens(ctx.db, lojaId, b.uuid, linhas),
+    ...comandosItens(ctx.db, lojaId, b.uuid, linhas, quando, u),
     ...comandosEstoque(ctx.db, lojaId, linhas, -1, 'venda', `Venda ${b.uuid.slice(0, 8)}`, u, quando),
+    comandoPagamento(ctx.db, lojaId, b.uuid, { forma, valor: total, recebido: valorPago, troco }, caixa?.id || null, u, quando),
   ]);
   const v = await um(ctx.db, 'SELECT id FROM vendas WHERE uuid = ?', b.uuid);
   return { id: v.id, total, troco, subtotal, desconto };
 });
 
-rota('GET', 'vendas', TODOS, async (ctx) => {
+rota('GET', 'vendas', FECHA_CONTA, async (ctx) => {
   const loja = await lojaDaSessao(ctx);
   const sp = ctx.url.searchParams;
   const p = periodo(sp.get('periodo') || 'hoje', loja.fuso_minutos, sp.get('de'), sp.get('ate'));
-  const origem = ['balcao', 'online'].includes(sp.get('origem')) ? sp.get('origem') : null;
+  const origem = ['balcao', 'online', 'mesa'].includes(sp.get('origem')) ? sp.get('origem') : null;
   const vendas = await todos(ctx.db,
     `SELECT v.id, v.origem, v.status, v.total, v.forma_pagamento, v.cliente_nome, v.criado_em, v.concluido_em, v.offline,
-       u.nome AS usuario, (SELECT COUNT(*) FROM venda_itens i WHERE i.venda_id = v.id) AS itens
+       v.comanda, u.nome AS usuario, (SELECT COUNT(*) FROM venda_itens i WHERE i.venda_id = v.id AND i.cancelado = 0) AS itens
      FROM vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id
-     WHERE v.loja_id = ? AND v.criado_em >= ? AND v.criado_em < ? ${origem ? 'AND v.origem = ?' : ''}
+     WHERE v.loja_id = ? AND v.criado_em >= ? AND v.criado_em < ? AND v.status <> 'aberta' ${origem ? 'AND v.origem = ?' : ''}
      ORDER BY v.id DESC LIMIT 200`, loja.id, p.ini, p.fim, ...(origem ? [origem] : []));
   return { vendas };
 });
 
-rota('GET', 'vendas/:id', TODOS, async (ctx) => {
+rota('GET', 'vendas/:id', FECHA_CONTA, async (ctx) => {
   const v = await um(ctx.db,
     `SELECT v.*, u.nome AS usuario FROM vendas v LEFT JOIN usuarios u ON u.id = v.usuario_id WHERE v.id = ? AND v.loja_id = ?`,
     Number(ctx.params.id), ctx.sessao.loja_id);
   if (!v) erro(404, 'Venda não encontrada.');
-  const itens = await todos(ctx.db, 'SELECT * FROM venda_itens WHERE venda_id = ? ORDER BY id', v.id);
-  return { venda: v, itens: itens.map((i) => ({ ...i, adicionais: jsonSeguro(i.adicionais, []) })) };
+  const [itens, pagamentos] = await Promise.all([
+    todos(ctx.db, 'SELECT * FROM venda_itens WHERE venda_id = ? ORDER BY id', v.id),
+    todos(ctx.db, 'SELECT forma, valor, recebido, troco FROM venda_pagamentos WHERE venda_id = ? ORDER BY id', v.id),
+  ]);
+  return { venda: v, itens: itens.map((i) => ({ ...i, adicionais: jsonSeguro(i.adicionais, []) })), pagamentos };
 });
 
 async function cancelarVenda(ctx, v, motivo) {
@@ -796,7 +846,7 @@ async function cancelarVenda(ctx, v, motivo) {
      observacao = TRIM(COALESCE(observacao,'') || ' ' || ?) WHERE id = ?`
   ).bind(t, motivo ? `[Cancelada: ${motivo}]` : '[Cancelada]', v.id)];
   if (v.estoque_baixado) {
-    const itens = await todos(ctx.db, 'SELECT produto_id, quantidade FROM venda_itens WHERE venda_id = ?', v.id);
+    const itens = await todos(ctx.db, 'SELECT produto_id, quantidade FROM venda_itens WHERE venda_id = ? AND cancelado = 0', v.id);
     cmds.push(...comandosEstoque(ctx.db, v.loja_id, itens, +1, 'cancelamento', `Cancelamento #${v.id}`, ctx.sessao.usuario.id, t));
   }
   await ctx.db.batch(cmds);
@@ -837,7 +887,7 @@ const TRANSICOES = {
   concluida: ['cancelada'],
 };
 
-rota('POST', 'pedidos/:id/status', TODOS, async (ctx) => {
+rota('POST', 'pedidos/:id/status', FECHA_CONTA, async (ctx) => {
   const v = await um(ctx.db, "SELECT * FROM vendas WHERE id = ? AND loja_id = ? AND origem = 'online'", Number(ctx.params.id), ctx.sessao.loja_id);
   if (!v) erro(404, 'Pedido não encontrado.');
   const novo = ctx.body.status;
@@ -860,26 +910,253 @@ rota('POST', 'pedidos/:id/status', TODOS, async (ctx) => {
     cmds.unshift(ctx.db.prepare(
       `UPDATE vendas SET status = 'concluida', concluido_em = ?, caixa_id = ?, forma_pagamento = ?, usuario_id = COALESCE(usuario_id, ?),
        estoque_baixado = 1 WHERE id = ?`).bind(t, caixa?.id || null, forma, u, v.id));
+    cmds.push(comandoPagamento(ctx.db, v.loja_id, v.uuid, { forma, valor: v.total, recebido: v.valor_pago ?? v.total, troco: v.troco || 0 },
+      caixa?.id || null, u, t));
   } else {
     cmds.unshift(ctx.db.prepare('UPDATE vendas SET status = ?, usuario_id = COALESCE(usuario_id, ?), estoque_baixado = 1 WHERE id = ?')
       .bind(novo, u, v.id));
   }
+  if (novo === 'pronto' || novo === 'concluida') {
+    // pedido marcado como pronto na tela de pedidos sai da tela da cozinha
+    cmds.push(ctx.db.prepare(`UPDATE venda_itens SET status_preparo = 'pronto', pronto_em = ? WHERE venda_id = ?
+                              AND status_preparo IN ('pendente','preparando')`).bind(t, v.id));
+  }
   await ctx.db.batch(cmds);
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------- mesas e comandas
+
+const SQL_RESUMO_COMANDA = `
+  (SELECT COUNT(*) FROM venda_itens i WHERE i.venda_id = v.id AND i.cancelado = 0) AS itens,
+  (SELECT COUNT(*) FROM venda_itens i WHERE i.venda_id = v.id AND i.cancelado = 0 AND i.status_preparo IN ('pendente','preparando')) AS na_cozinha,
+  (SELECT COUNT(*) FROM venda_itens i WHERE i.venda_id = v.id AND i.cancelado = 0 AND i.status_preparo = 'pronto') AS prontos`;
+
+rota('GET', 'mesas', TODOS, async (ctx) => {
+  const lojaId = ctx.sessao.loja_id;
+  const [mesas, avulsas] = await ctx.db.batch([
+    ctx.db.prepare(`SELECT m.id, m.nome, m.ordem, v.id AS comanda_id, v.total, v.subtotal, v.criado_em AS aberta_em, v.pessoas,
+                      ${SQL_RESUMO_COMANDA}
+                    FROM mesas m LEFT JOIN vendas v ON v.mesa_id = m.id AND v.status = 'aberta' AND v.loja_id = m.loja_id
+                    WHERE m.loja_id = ? AND m.ativo = 1 ORDER BY m.ordem, m.id`).bind(lojaId),
+    ctx.db.prepare(`SELECT v.id AS comanda_id, v.comanda AS nome, v.total, v.subtotal, v.criado_em AS aberta_em, v.pessoas, ${SQL_RESUMO_COMANDA}
+                    FROM vendas v WHERE v.loja_id = ? AND v.status = 'aberta' AND v.origem = 'mesa' AND v.mesa_id IS NULL
+                    ORDER BY v.id`).bind(lojaId),
+  ]);
+  return { mesas: mesas.results, avulsas: avulsas.results };
+});
+
+rota('POST', 'mesas/gerar', GESTAO, async (ctx) => {
+  const qtd = Math.round(num(ctx.body.quantidade, { min: 1, max: 200, padrao: 0 }));
+  if (!(qtd > 0)) erro(400, 'Informe quantas mesas o salão tem.');
+  const lojaId = ctx.sessao.loja_id;
+  const existentes = new Set((await todos(ctx.db, 'SELECT lower(nome) AS n FROM mesas WHERE loja_id = ? AND ativo = 1', lojaId)).map((m) => m.n));
+  const cmds = [];
+  for (let i = 1; i <= qtd; i++) {
+    const nome = `Mesa ${i}`;
+    if (!existentes.has(nome.toLowerCase())) {
+      cmds.push(ctx.db.prepare('INSERT INTO mesas (loja_id, nome, ordem) VALUES (?,?,?)').bind(lojaId, nome, i));
+    }
+  }
+  cmds.push(ctx.db.prepare('UPDATE lojas SET usa_mesas = 1 WHERE id = ?').bind(lojaId));
+  await ctx.db.batch(cmds);
+  return { criadas: cmds.length - 1 };
+});
+
+rota('POST', 'mesas', GESTAO, async (ctx) => {
+  const nome = txt(ctx.body.nome, 30);
+  if (!nome) erro(400, 'Informe o nome da mesa.');
+  const m = await um(ctx.db, 'SELECT COALESCE(MAX(ordem),0)+1 AS o FROM mesas WHERE loja_id = ?', ctx.sessao.loja_id);
+  const r = await exec(ctx.db, 'INSERT INTO mesas (loja_id, nome, ordem) VALUES (?,?,?)', ctx.sessao.loja_id, nome, m.o);
+  return { id: r.meta.last_row_id };
+});
+
+rota('PUT', 'mesas/:id', GESTAO, async (ctx) => {
+  const nome = txt(ctx.body.nome, 30);
+  if (!nome) erro(400, 'Informe o nome da mesa.');
+  await exec(ctx.db, 'UPDATE mesas SET nome = ? WHERE id = ? AND loja_id = ?', nome, Number(ctx.params.id), ctx.sessao.loja_id);
+  return { ok: true };
+});
+
+rota('DELETE', 'mesas/:id', GESTAO, async (ctx) => {
+  const id = Number(ctx.params.id);
+  const aberta = await um(ctx.db, "SELECT 1 AS x FROM vendas WHERE mesa_id = ? AND status = 'aberta' AND loja_id = ?", id, ctx.sessao.loja_id);
+  if (aberta) erro(409, 'Essa mesa tem uma comanda aberta.');
+  await exec(ctx.db, 'UPDATE mesas SET ativo = 0 WHERE id = ? AND loja_id = ?', id, ctx.sessao.loja_id);
+  return { ok: true };
+});
+
+async function comandaAberta(ctx, id) {
+  const v = await um(ctx.db, "SELECT * FROM vendas WHERE id = ? AND loja_id = ? AND origem = 'mesa'", Number(id), ctx.sessao.loja_id);
+  if (!v) erro(404, 'Comanda não encontrada.');
+  if (v.status !== 'aberta') erro(409, 'Essa comanda já foi fechada.');
+  return v;
+}
+
+rota('POST', 'comandas', TODOS, async (ctx) => {
+  const lojaId = ctx.sessao.loja_id;
+  const b = ctx.body;
+  let mesa = null;
+  if (b.mesa_id) {
+    mesa = await um(ctx.db, 'SELECT * FROM mesas WHERE id = ? AND loja_id = ? AND ativo = 1', Number(b.mesa_id), lojaId);
+    if (!mesa) erro(404, 'Mesa não encontrada.');
+    const jaAberta = await um(ctx.db, "SELECT id FROM vendas WHERE mesa_id = ? AND status = 'aberta' AND loja_id = ?", mesa.id, lojaId);
+    if (jaAberta) return { id: jaAberta.id, existente: true };
+  }
+  const nome = mesa ? mesa.nome : txt(b.nome, 40);
+  if (!nome) erro(400, 'Informe o nome ou número da comanda.');
+  const uuid = `cmd-${tokenAleatorio().slice(0, 24)}`;
+  const r = await exec(ctx.db,
+    `INSERT INTO vendas (loja_id, uuid, origem, status, mesa_id, comanda, pessoas, usuario_id, estoque_baixado, criado_em)
+     VALUES (?,?,'mesa','aberta',?,?,?,?,1,?)`,
+    lojaId, uuid, mesa?.id || null, nome, Math.round(num(b.pessoas, { min: 1, max: 99, padrao: 0 })) || null, ctx.sessao.usuario.id, agora());
+  return { id: r.meta.last_row_id };
+});
+
+rota('GET', 'comandas/:id', TODOS, async (ctx) => {
+  const v = await um(ctx.db,
+    `SELECT v.*, m.nome AS mesa, u.nome AS aberta_por FROM vendas v LEFT JOIN mesas m ON m.id = v.mesa_id
+     LEFT JOIN usuarios u ON u.id = v.usuario_id WHERE v.id = ? AND v.loja_id = ? AND v.origem = 'mesa'`,
+    Number(ctx.params.id), ctx.sessao.loja_id);
+  if (!v) erro(404, 'Comanda não encontrada.');
+  const itens = await todos(ctx.db,
+    `SELECT i.*, u.nome AS garcom FROM venda_itens i LEFT JOIN usuarios u ON u.id = i.usuario_id WHERE i.venda_id = ? ORDER BY i.id`, v.id);
+  return { comanda: v, itens: itens.map((i) => ({ ...i, adicionais: jsonSeguro(i.adicionais, []) })) };
+});
+
+rota('POST', 'comandas/:id/itens', TODOS, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  const { linhas } = await calcularItens(ctx.db, v.loja_id, ctx.body.itens);
+  const t = agora();
+  const u = ctx.sessao.usuario.id;
+  await ctx.db.batch([
+    ...comandosItens(ctx.db, v.loja_id, v.uuid, linhas, t, u),
+    ...comandosEstoque(ctx.db, v.loja_id, linhas, -1, 'venda', `Comanda ${v.comanda} (#${v.id})`, u, t),
+    comandoRecalcular(ctx.db, v.id),
+  ]);
+  return { ok: true, enviados: linhas.length, cozinha: linhas.filter((l) => l.setor).length };
+});
+
+rota('POST', 'comandas/:id/itens/:item/cancelar', TODOS, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  const it = await um(ctx.db, 'SELECT * FROM venda_itens WHERE id = ? AND venda_id = ? AND cancelado = 0', Number(ctx.params.item), v.id);
+  if (!it) erro(404, 'Item não encontrado.');
+  const papel = ctx.sessao.usuario.papel;
+  // o garçom só cancela o que ele mesmo lançou e que a cozinha ainda não começou
+  if (papel === 'garcom' && !(it.usuario_id === ctx.sessao.usuario.id && (!it.status_preparo || it.status_preparo === 'pendente'))) {
+    erro(403, 'Peça ao caixa ou ao gerente para cancelar esse item.');
+  }
+  const t = agora();
+  const motivo = txt(ctx.body.motivo, 120);
+  await ctx.db.batch([
+    ctx.db.prepare(`UPDATE venda_itens SET cancelado = 1, status_preparo = NULL,
+                    observacao = TRIM(COALESCE(observacao,'') || ' ' || ?) WHERE id = ?`).bind(motivo ? `[Cancelado: ${motivo}]` : '[Cancelado]', it.id),
+    ...comandosEstoque(ctx.db, v.loja_id, [it], +1, 'cancelamento', `Item cancelado na comanda #${v.id}`, ctx.sessao.usuario.id, t),
+    comandoRecalcular(ctx.db, v.id),
+  ]);
+  return { ok: true };
+});
+
+rota('POST', 'comandas/:id/entregar', TODOS, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  await exec(ctx.db, "UPDATE venda_itens SET status_preparo = 'entregue' WHERE venda_id = ? AND status_preparo = 'pronto'", v.id);
+  return { ok: true };
+});
+
+rota('POST', 'comandas/:id/transferir', TODOS, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  const mesa = await um(ctx.db, 'SELECT * FROM mesas WHERE id = ? AND loja_id = ? AND ativo = 1', Number(ctx.body.mesa_id), v.loja_id);
+  if (!mesa) erro(404, 'Mesa de destino não encontrada.');
+  const ocupada = await um(ctx.db, "SELECT id FROM vendas WHERE mesa_id = ? AND status = 'aberta' AND loja_id = ?", mesa.id, v.loja_id);
+  if (ocupada) erro(409, `A ${mesa.nome} já está ocupada.`);
+  await exec(ctx.db, 'UPDATE vendas SET mesa_id = ?, comanda = ? WHERE id = ?', mesa.id, mesa.nome, v.id);
+  return { ok: true };
+});
+
+rota('POST', 'comandas/:id/fechar', FECHA_CONTA, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  const loja = await lojaDaSessao(ctx);
+  const caixa = await caixaAberto(ctx.db, v.loja_id);
+  if (!caixa) erro(409, 'Abra o caixa antes de receber.', { caixa_fechado: true });
+  const soma = await um(ctx.db,
+    'SELECT COALESCE(SUM(total),0) AS subtotal, COALESCE(SUM(quantidade*custo_unit),0) AS custo FROM venda_itens WHERE venda_id = ? AND cancelado = 0', v.id);
+  const subtotal = r2(soma.subtotal);
+  if (!(subtotal > 0)) erro(400, 'A comanda está sem itens. Se não vai usar, cancele a comanda.');
+  const b = ctx.body;
+  const taxa = b.cobrar_servico ? r2(subtotal * (loja.taxa_servico_pct || 0) / 100) : 0;
+  const desconto = r2(num(b.desconto, { min: 0, max: subtotal, padrao: 0 }));
+  const total = r2(subtotal - desconto + taxa);
+  const { pags, troco, recebido } = normalizarPagamentos(b.pagamentos, total);
+  const t = agora();
+  const u = ctx.sessao.usuario.id;
+  await ctx.db.batch([
+    ctx.db.prepare(
+      `UPDATE vendas SET status = 'concluida', subtotal = ?, custo_total = ?, desconto = ?, taxa_servico = ?, total = ?, caixa_id = ?,
+       forma_pagamento = ?, valor_pago = ?, troco = ?, cliente_nome = COALESCE(?, cliente_nome), concluido_em = ? WHERE id = ?`
+    ).bind(subtotal, r2(soma.custo), desconto, taxa, total, caixa.id, pags.length === 1 ? pags[0].forma : 'misto', recebido, troco,
+      txt(b.cliente_nome, 80) || null, t, v.id),
+    ...pags.map((p) => comandoPagamento(ctx.db, v.loja_id, v.uuid, p, caixa.id, u, t)),
+  ]);
+  return { ok: true, total, troco, taxa_servico: taxa };
+});
+
+rota('POST', 'comandas/:id/cancelar', GESTAO, async (ctx) => {
+  const v = await comandaAberta(ctx, ctx.params.id);
+  await cancelarVenda(ctx, v, txt(ctx.body.motivo, 120));
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------- tela da cozinha (KDS)
+
+rota('GET', 'cozinha', TODOS, async (ctx) => {
+  const setor = SETORES.includes(ctx.url.searchParams.get('setor')) ? ctx.url.searchParams.get('setor') : null;
+  const desde = new Date(Date.now() - 18 * 3600000).toISOString();
+  const itens = await todos(ctx.db,
+    `SELECT i.id, i.venda_id, i.nome, i.quantidade, i.unidade, i.adicionais, i.observacao, i.setor, i.status_preparo, i.enviado_em,
+       v.origem, v.comanda, v.cliente_nome, v.entrega, v.status AS venda_status, m.nome AS mesa, u.nome AS garcom
+     FROM venda_itens i JOIN vendas v ON v.id = i.venda_id
+     LEFT JOIN mesas m ON m.id = v.mesa_id LEFT JOIN usuarios u ON u.id = i.usuario_id
+     WHERE i.loja_id = ? AND i.cancelado = 0 AND i.status_preparo IN ('pendente','preparando')
+       AND v.status <> 'cancelada' AND NOT (v.origem = 'online' AND v.status = 'novo')
+       AND i.enviado_em >= ? ${setor ? 'AND i.setor = ?' : ''}
+     ORDER BY i.enviado_em, i.id LIMIT 300`,
+    ctx.sessao.loja_id, desde, ...(setor ? [setor] : []));
+  return { itens: itens.map((i) => ({ ...i, adicionais: jsonSeguro(i.adicionais, []) })), agora: agora() };
+});
+
+rota('POST', 'cozinha/itens/:id', TODOS, async (ctx) => {
+  const st = ctx.body.status;
+  if (!['pendente', 'preparando', 'pronto'].includes(st)) erro(400, 'Status inválido.');
+  await exec(ctx.db,
+    "UPDATE venda_itens SET status_preparo = ?, pronto_em = CASE WHEN ? = 'pronto' THEN ? ELSE NULL END WHERE id = ? AND loja_id = ? AND cancelado = 0 AND setor IS NOT NULL",
+    st, st, agora(), Number(ctx.params.id), ctx.sessao.loja_id);
+  return { ok: true };
+});
+
+rota('POST', 'cozinha/vendas/:id/pronto', TODOS, async (ctx) => {
+  const setor = SETORES.includes(ctx.body.setor) ? ctx.body.setor : null;
+  await exec(ctx.db,
+    `UPDATE venda_itens SET status_preparo = 'pronto', pronto_em = ? WHERE venda_id = ? AND loja_id = ? AND cancelado = 0
+     AND status_preparo IN ('pendente','preparando') ${setor ? 'AND setor = ?' : ''}`,
+    agora(), Number(ctx.params.id), ctx.sessao.loja_id, ...(setor ? [setor] : []));
   return { ok: true };
 });
 
 // ---------------------------------------------------------------- caixa
 
 async function resumoCaixa(db, caixa) {
-  const [formas, movs] = await db.batch([
-    db.prepare(`SELECT COALESCE(forma_pagamento,'outro') AS forma, COUNT(*) AS vendas, SUM(total) AS total FROM vendas
-                WHERE caixa_id = ? AND status = 'concluida' GROUP BY forma`).bind(caixa.id),
+  const [formas, movs, cont] = await db.batch([
+    db.prepare(`SELECT p.forma, COUNT(DISTINCT p.venda_id) AS vendas, SUM(p.valor) AS total
+                FROM venda_pagamentos p JOIN vendas v ON v.id = p.venda_id
+                WHERE p.caixa_id = ? AND v.status = 'concluida' GROUP BY p.forma`).bind(caixa.id),
     db.prepare(`SELECT tipo, SUM(valor) AS total FROM caixa_movimentos WHERE caixa_id = ? GROUP BY tipo`).bind(caixa.id),
+    db.prepare(`SELECT COUNT(DISTINCT p.venda_id) AS n FROM venda_pagamentos p JOIN vendas v ON v.id = p.venda_id
+                WHERE p.caixa_id = ? AND v.status = 'concluida'`).bind(caixa.id),
   ]);
   const porForma = Object.fromEntries(formas.results.map((f) => [f.forma, { vendas: f.vendas, total: r2(f.total) }]));
   const mov = Object.fromEntries(movs.results.map((m) => [m.tipo, r2(m.total)]));
   const totalVendas = r2(formas.results.reduce((s, f) => s + f.total, 0));
-  const qtd = formas.results.reduce((s, f) => s + f.vendas, 0);
+  const qtd = cont.results[0]?.n || 0;
   const dinheiro = porForma.dinheiro?.total || 0;
   return {
     por_forma: porForma, total_vendas: totalVendas, vendas: qtd, sangrias: mov.sangria || 0, suprimentos: mov.suprimento || 0,
@@ -900,7 +1177,7 @@ rota('GET', 'caixa', TODOS, async (ctx) => {
   return { caixa: { ...caixa, aberto_por: quem?.nome }, resumo: await resumoCaixa(ctx.db, caixa), movimentos, anteriores };
 });
 
-rota('POST', 'caixa/abrir', TODOS, async (ctx) => {
+rota('POST', 'caixa/abrir', FECHA_CONTA, async (ctx) => {
   if (await caixaAberto(ctx.db, ctx.sessao.loja_id)) erro(409, 'Já existe um caixa aberto.');
   const valor = r2(num(ctx.body.valor_inicial, { min: 0, max: 1e6, padrao: 0 }));
   await exec(ctx.db, 'INSERT INTO caixas (loja_id, usuario_id, aberto_em, valor_inicial) VALUES (?,?,?,?)',
@@ -908,7 +1185,7 @@ rota('POST', 'caixa/abrir', TODOS, async (ctx) => {
   return { ok: true };
 });
 
-rota('POST', 'caixa/movimento', TODOS, async (ctx) => {
+rota('POST', 'caixa/movimento', FECHA_CONTA, async (ctx) => {
   const caixa = await caixaAberto(ctx.db, ctx.sessao.loja_id);
   if (!caixa) erro(409, 'Não há caixa aberto.');
   const tipo = ['sangria', 'suprimento'].includes(ctx.body.tipo) ? ctx.body.tipo : erro(400, 'Tipo inválido.');
@@ -919,7 +1196,7 @@ rota('POST', 'caixa/movimento', TODOS, async (ctx) => {
   return { ok: true };
 });
 
-rota('POST', 'caixa/fechar', TODOS, async (ctx) => {
+rota('POST', 'caixa/fechar', FECHA_CONTA, async (ctx) => {
   const caixa = await caixaAberto(ctx.db, ctx.sessao.loja_id);
   if (!caixa) erro(409, 'Não há caixa aberto.');
   const resumo = await resumoCaixa(ctx.db, caixa);
@@ -1018,7 +1295,7 @@ rota('POST', 'publico/:slug/pedido', PUBLICO, async (ctx) => {
        VALUES (?,?,'online','novo',?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).bind(l.id, uuid, nome, telefone, entrega ? 1 : 0, entrega ? endereco : null, subtotal, taxa, total, custo, forma,
       valorPago, troco, txt(b.observacao, 300) || null, t),
-    ...comandosItens(ctx.db, l.id, uuid, linhas),
+    ...comandosItens(ctx.db, l.id, uuid, linhas, t),
   ]);
   const v = await um(ctx.db, 'SELECT id FROM vendas WHERE uuid = ?', uuid);
   return {

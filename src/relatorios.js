@@ -41,15 +41,17 @@ export async function relatorioVendas(db, lojaId, ini, fim, fusoMin, { limiteTop
                 COALESCE(SUM(desconto),0) AS descontos ${base}`).bind(lojaId, ini, fim),
     db.prepare(`SELECT date(concluido_em, ?) AS dia, COUNT(*) AS vendas, SUM(total) AS faturamento ${base}
                 GROUP BY dia ORDER BY dia`).bind(mod, lojaId, ini, fim),
-    db.prepare(`SELECT COALESCE(forma_pagamento,'outro') AS forma, COUNT(*) AS vendas, SUM(total) AS total ${base}
-                GROUP BY forma ORDER BY total DESC`).bind(lojaId, ini, fim),
+    db.prepare(`SELECT p.forma, COUNT(DISTINCT p.venda_id) AS vendas, SUM(p.valor) AS total
+                FROM venda_pagamentos p JOIN vendas v ON v.id = p.venda_id
+                WHERE v.loja_id = ? AND v.status = 'concluida' AND v.concluido_em >= ? AND v.concluido_em < ?
+                GROUP BY p.forma ORDER BY total DESC`).bind(lojaId, ini, fim),
     db.prepare(`SELECT origem, COUNT(*) AS vendas, SUM(total) AS total ${base} GROUP BY origem`).bind(lojaId, ini, fim),
     db.prepare(`SELECT CAST(strftime('%H', concluido_em, ?) AS INTEGER) AS hora, COUNT(*) AS vendas, SUM(total) AS total ${base}
                 GROUP BY hora ORDER BY hora`).bind(mod, lojaId, ini, fim),
     db.prepare(`SELECT i.produto_id, i.nome, i.unidade, SUM(i.quantidade) AS quantidade, SUM(i.total) AS total,
                 SUM(i.quantidade * i.custo_unit) AS custo
                 FROM venda_itens i JOIN vendas v ON v.id = i.venda_id
-                WHERE v.loja_id = ? AND v.status = 'concluida' AND v.concluido_em >= ? AND v.concluido_em < ?
+                WHERE v.loja_id = ? AND v.status = 'concluida' AND v.concluido_em >= ? AND v.concluido_em < ? AND i.cancelado = 0
                 GROUP BY i.produto_id, i.nome, i.unidade ORDER BY total DESC LIMIT ?`).bind(lojaId, ini, fim, limiteTop),
     db.prepare(`SELECT COUNT(*) AS canceladas, COALESCE(SUM(total),0) AS total FROM vendas
                 WHERE loja_id = ? AND status = 'cancelada' AND cancelado_em >= ? AND cancelado_em < ?`).bind(lojaId, ini, fim),
