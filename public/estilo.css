@@ -661,3 +661,5 @@ html.ardosia ::placeholder { color: #8f96a3; }
 .kds-st { font-size: .72rem; color: var(--suave); text-transform: uppercase; font-weight: 700; letter-spacing: .03em; }
 .kds-item.preparando .kds-st { color: var(--laranja-texto, var(--laranja)); }
 .mesa .ic-p { vertical-align: -2px; }
+.link-takdev { display: inline-flex; align-items: center; vertical-align: middle; transition: opacity .15s; }
+.link-takdev:hover { opacity: .8; }

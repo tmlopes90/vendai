@@ -82,7 +82,7 @@ function desenhar() {
         <div class="chips" id="chips"></div>
       </div>
       <div id="lista"></div>
-      <div class="loja-rodape assinatura">Loja criada com <a href="/" title="VendAI"><img src="/img/vendai-logo.png" alt="VendAI" class="so-claro" style="height:20px;vertical-align:middle"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="so-escuro" style="height:20px;vertical-align:middle"></a> · uma solução <img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev so-claro"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="logo-takdev so-escuro"> · <button type="button" class="bt mini fantasma bt-tema" data-tema-bt></button></div>
+      <div class="loja-rodape assinatura">Loja criada com <a href="/" title="VendAI"><img src="/img/vendai-logo.png" alt="VendAI" class="so-claro" style="height:20px;vertical-align:middle"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="so-escuro" style="height:20px;vertical-align:middle"></a> · uma solução <a href="https://takdev.com.br" target="_blank" rel="noopener" title="Conheça a TAK Dev" style="display:inline-flex;vertical-align:middle"><img src="/img/takdev-logo.png" alt="TAK Dev" class="logo-takdev so-claro"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="logo-takdev so-escuro"></a> · <button type="button" class="bt mini fantasma bt-tema" data-tema-bt></button></div>
     </div>
     <div class="barra-carrinho oculto" id="barra"><button class="bt grande" id="abrir-carrinho"></button></div>`;
   $('#busca').addEventListener('input', (e) => { L.busca = e.target.value; desenharLista(); });

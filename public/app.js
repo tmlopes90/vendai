@@ -21,8 +21,9 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'v' + Date.now().t
 // ---- logos (versão para fundo claro e para fundo escuro) e tema
 const logoVendai = (cls = 'logo-vendai', estilo = '') =>
   `<img src="/img/vendai-logo.png" alt="VendAI" class="${cls} so-claro" style="${estilo}"><img src="/img/vendai-logo-escuro.png" alt="VendAI" class="${cls} so-escuro" style="${estilo}">`;
+// logo da TAK Dev sempre leva ao site da marca (abre em outra aba para não fechar o sistema)
 const logoTak = (cls = 'logo-takdev', estilo = '') =>
-  `<img src="/img/takdev-logo.png" alt="TAK Dev" class="${cls} so-claro" style="${estilo}"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="${cls} so-escuro" style="${estilo}">`;
+  `<a href="https://takdev.com.br" target="_blank" rel="noopener" class="link-takdev" title="Conheça a TAK Dev"><img src="/img/takdev-logo.png" alt="TAK Dev" class="${cls} so-claro" style="${estilo}"><img src="/img/takdev-logo-escuro.png" alt="TAK Dev" class="${cls} so-escuro" style="${estilo}"></a>`;
 // tema único do painel ("ardósia"): definido no index.html, sem botão de troca
 
 let UNIDADES = {
