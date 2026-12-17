@@ -1,0 +1,21 @@
+# VendAI — ponte de impressão no Linux (systemd)
+# 1) Copie a pasta do VendAI para /opt/vendai e crie o usuário: sudo useradd -r -s /usr/sbin/nologin vendai
+# 2) sudo chown -R vendai: /opt/vendai
+# 3) sudo cp instalar/linux/vendai-ponte.service /etc/systemd/system/ && sudo systemctl enable --now vendai-ponte
+# Logs: journalctl -u vendai-ponte -f
+[Unit]
+Description=VendAI - ponte de impressao
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vendai
+WorkingDirectory=/opt/vendai
+ExecStart=/usr/bin/node --no-warnings /opt/vendai/servidor/vendai-ponte.mjs
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

@@ -16,6 +16,10 @@ import {
 import { listaSegmentos, segmentoPorId, MODOS_TELA, modoPadrao } from './segmentos.js';
 import { periodo, relatorioVendas, estoqueBaixo } from './relatorios.js';
 import { perguntarIA, usoHoje, configIA } from './ia.js';
+import {
+  setoresDaLoja, validarSetores, SETOR_CAIXA, blocosConta, blocosTeste, comandoEnfileirar, enfileirarProducao,
+  impressorasDoSetor, reivindicar, concluir,
+} from './impressao.js';
 
 // ---------------------------------------------------------------- roteador
 
@@ -51,17 +55,21 @@ export async function tratarRequisicao(req, ambiente) {
     cabecalhos: {},
   };
   try {
-    if (!['GET', 'HEAD'].includes(req.method)) {
-      // escritas só são aceitas vindas do próprio site
-      const origem = req.headers.get('origin');
-      if (!origem || origem !== url.origin) erro(403, 'Origem não permitida.');
-    }
+    const escrita = !['GET', 'HEAD'].includes(req.method);
     for (const r of rotas) {
       if (r.metodo !== req.method && !(r.metodo === 'GET' && req.method === 'HEAD')) continue;
       const params = casar(r.partes, segs);
       if (!params) continue;
       ctx.params = params;
-      if (!r.opcoes.publico) {
+      if (r.opcoes.ponte) {
+        // ponte de impressão: programa no computador da loja, autenticado por token próprio
+        ctx.ponte = await carregarPonte(ctx);
+      } else if (escrita) {
+        // escritas só são aceitas vindas do próprio site
+        const origem = req.headers.get('origin');
+        if (!origem || origem !== url.origin) erro(403, 'Origem não permitida.');
+      }
+      if (!r.opcoes.publico && !r.opcoes.ponte) {
         ctx.sessao = await carregarSessao(ctx, r.opcoes);
         if (r.opcoes.papeis && !r.opcoes.papeis.includes(ctx.sessao.usuario.papel)) {
           erro(403, 'Seu usuário não tem permissão para isso.');
@@ -78,12 +86,28 @@ export async function tratarRequisicao(req, ambiente) {
       if (res instanceof Response) return res;
       return json(res ?? { ok: true }, 200, ctx.cabecalhos);
     }
+    if (escrita) {
+      const origem = req.headers.get('origin');
+      if (!origem || origem !== url.origin) erro(403, 'Origem não permitida.');
+    }
     erro(404, 'Rota não encontrada.');
   } catch (e) {
     if (e instanceof ErroHttp) return json({ erro: e.message, ...(e.extra || {}) }, e.status, ctx.cabecalhos);
     console.error('Erro interno', e);
     return json({ erro: 'Erro interno. Tente de novo.' }, 500);
   }
+}
+
+// No servidor local sem HTTPS o navegador recusa cookie "Secure"; só então ele sai sem essa marca.
+const cookie = (ctx, token, maxAge) => cookieSessao(token, maxAge, ctx.env.COOKIE_INSEGURO !== '1');
+
+async function carregarPonte(ctx) {
+  const m = (ctx.req.headers.get('authorization') || '').match(/^Bearer\s+([A-Za-z0-9_-]{20,100})$/);
+  if (!m) erro(401, 'Token da ponte ausente.');
+  const p = await um(ctx.db, 'SELECT * FROM pontes WHERE token_hash = ? AND ativo = 1', await sha256(m[1]));
+  if (!p) erro(401, 'Token da ponte inválido ou desativado.');
+  await exec(ctx.db, 'UPDATE pontes SET ultimo_contato = ? WHERE id = ?', agora(), p.id);
+  return p;
 }
 
 // ---------------------------------------------------------------- helpers de banco
@@ -104,7 +128,7 @@ function lojaPublica(l) {
     cidade: l.cidade, logo: l.logo, cor: l.cor, aceita_pedidos: !!l.aceita_pedidos, faz_entrega: !!l.faz_entrega,
     faz_retirada: !!l.faz_retirada, taxa_entrega: l.taxa_entrega, pedido_minimo: l.pedido_minimo, horario: l.horario,
     fuso_minutos: l.fuso_minutos, configurada: !!l.configurada, modo_tela: l.modo_tela || 'cardapio',
-    usa_mesas: !!l.usa_mesas, taxa_servico_pct: l.taxa_servico_pct ?? 10,
+    usa_mesas: !!l.usa_mesas, taxa_servico_pct: l.taxa_servico_pct ?? 10, setores: setoresDaLoja(l),
   };
 }
 
@@ -120,7 +144,7 @@ async function carregarSessao(ctx, opcoes) {
   const t = agora();
   if (!s || s.expira_em < t || !s.ativo) {
     if (s) await exec(ctx.db, 'DELETE FROM sessoes WHERE token_hash = ?', h);
-    ctx.cabecalhos['set-cookie'] = cookieSessao('', 0);
+    ctx.cabecalhos['set-cookie'] = cookie(ctx, '', 0);
     erro(401, 'Sua sessão terminou. Faça login de novo.');
   }
   const ociosa = somarMinutos(s.ultimo_uso, INATIVIDADE_MIN) < t;
@@ -214,7 +238,7 @@ rota('POST', 'cadastro', PUBLICO, async (ctx) => {
   await exec(ctx.db, 'UPDATE convites SET loja_id = ? WHERE id = ?', lojaId, convite.id);
   const importados = b.segmento && b.importar_catalogo ? await importarCatalogo(ctx.db, lojaId, segmento.id) : 0;
   const token = await criarSessao(ctx.db, { id: ru.meta.last_row_id, loja_id: lojaId });
-  ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
+  ctx.cabecalhos['set-cookie'] = cookie(ctx, token, SESSAO_HORAS * 3600);
   return { ok: true, slug, importados };
 });
 
@@ -231,7 +255,7 @@ rota('POST', 'login', PUBLICO, async (ctx) => {
   }
   await limparTentativas(ctx.db, chave);
   const token = await criarSessao(ctx.db, u);
-  ctx.cabecalhos['set-cookie'] = cookieSessao(token, SESSAO_HORAS * 3600);
+  ctx.cabecalhos['set-cookie'] = cookie(ctx, token, SESSAO_HORAS * 3600);
   return { ok: true };
 });
 
@@ -277,7 +301,7 @@ rota('GET', 'sessao', { permiteBloqueada: true }, async (ctx) => {
   return {
     usuario: ctx.sessao.usuario, loja: lojaPublica(loja), bloqueada: ctx.sessao.bloqueada,
     expira_em: ctx.sessao.expira_em, inatividade_min: INATIVIDADE_MIN, ia: configIA(ctx.env).ativa,
-    fotos: !!ctx.fotos,
+    fotos: !!ctx.fotos, instalacao: ctx.env.VENDAI_MODO === 'local' ? 'local' : 'nuvem',
   };
 });
 
@@ -295,7 +319,7 @@ rota('POST', 'desbloquear', { permiteBloqueada: true }, async (ctx) => {
     const falhas = (ctx.sessao.falhas_pin || 0) + 1;
     if (falhas >= 5) {
       await exec(ctx.db, 'DELETE FROM sessoes WHERE token_hash = ?', ctx.sessao.token_hash);
-      ctx.cabecalhos['set-cookie'] = cookieSessao('', 0);
+      ctx.cabecalhos['set-cookie'] = cookie(ctx, '', 0);
       erro(401, 'PIN errado 5 vezes. Faça login com a senha.');
     }
     await exec(ctx.db, 'UPDATE sessoes SET falhas_pin = ? WHERE token_hash = ?', falhas, ctx.sessao.token_hash);
@@ -308,7 +332,7 @@ rota('POST', 'desbloquear', { permiteBloqueada: true }, async (ctx) => {
 
 rota('POST', 'logout', { permiteBloqueada: true }, async (ctx) => {
   await exec(ctx.db, 'DELETE FROM sessoes WHERE token_hash = ?', ctx.sessao.token_hash);
-  ctx.cabecalhos['set-cookie'] = cookieSessao('', 0);
+  ctx.cabecalhos['set-cookie'] = cookie(ctx, '', 0);
   return { ok: true };
 });
 
@@ -351,14 +375,15 @@ rota('PUT', 'loja', DONO, async (ctx) => {
   const bool = (v, atual) => (v === undefined ? atual : v ? 1 : 0);
   await exec(ctx.db,
     `UPDATE lojas SET nome=?, slug=?, whatsapp=?, endereco=?, cidade=?, cor=?, logo=?, aceita_pedidos=?, faz_entrega=?,
-     faz_retirada=?, taxa_entrega=?, pedido_minimo=?, horario=?, usa_mesas=?, taxa_servico_pct=? WHERE id=?`,
+     faz_retirada=?, taxa_entrega=?, pedido_minimo=?, horario=?, usa_mesas=?, taxa_servico_pct=?, setores=? WHERE id=?`,
     nome, slug, soDigitos(b.whatsapp ?? l.whatsapp).slice(0, 13) || null, txt(b.endereco ?? l.endereco, 160) || null,
     txt(b.cidade ?? l.cidade, 80) || null, cor, logo, bool(b.aceita_pedidos, l.aceita_pedidos),
     bool(b.faz_entrega, l.faz_entrega), bool(b.faz_retirada, l.faz_retirada),
     r2(num(b.taxa_entrega, { min: 0, max: 1000, padrao: l.taxa_entrega })),
     r2(num(b.pedido_minimo, { min: 0, max: 100000, padrao: l.pedido_minimo })),
     txt(b.horario ?? l.horario, 200) || null, bool(b.usa_mesas, l.usa_mesas),
-    r2(num(b.taxa_servico_pct, { min: 0, max: 30, padrao: l.taxa_servico_pct ?? 10 })), l.id);
+    r2(num(b.taxa_servico_pct, { min: 0, max: 30, padrao: l.taxa_servico_pct ?? 10 })),
+    b.setores === undefined ? l.setores : JSON.stringify(validarSetores(b.setores)?.length ? validarSetores(b.setores) : setoresDaLoja(l)), l.id);
   return lojaPublica(await lojaDaSessao(ctx));
 });
 
@@ -505,7 +530,7 @@ rota('GET', 'produtos', TODOS, async (ctx) => ({
     ctx.sessao.loja_id)).map(formatarProduto),
 }));
 
-const SETORES = ['cozinha', 'bar'];
+const SETOR_VALIDO = /^[a-z0-9-]{1,30}$/;
 
 async function validarProduto(ctx, b, atual = {}) {
   const nome = txt(b.nome ?? atual.nome, 120);
@@ -540,7 +565,7 @@ async function validarProduto(ctx, b, atual = {}) {
     controla_estoque: bool(b.controla_estoque, atual.controla_estoque, 1),
     estoque_minimo: r3(num(b.estoque_minimo, { min: 0, max: 1e9, padrao: atual.estoque_minimo ?? 0 })),
     online: bool(b.online, atual.online, 1),
-    setor: b.setor === undefined ? (atual.setor ?? null) : (SETORES.includes(b.setor) ? b.setor : null),
+    setor: b.setor === undefined ? (atual.setor ?? null) : (b.setor && SETOR_VALIDO.test(b.setor) && b.setor !== SETOR_CAIXA ? b.setor : null),
   };
 }
 
@@ -809,6 +834,7 @@ rota('POST', 'vendas', FECHA_CONTA, async (ctx) => {
     comandoPagamento(ctx.db, lojaId, b.uuid, { forma, valor: total, recebido: valorPago, troco }, caixa?.id || null, u, quando),
   ]);
   const v = await um(ctx.db, 'SELECT id FROM vendas WHERE uuid = ?', b.uuid);
+  if (!offline) await enfileirarProducao(ctx.db, await lojaDaSessao(ctx), v.id, linhas, ctx.sessao.usuario.nome.split(' ')[0]).catch(() => 0);
   return { id: v.id, total, troco, subtotal, desconto };
 });
 
@@ -915,6 +941,12 @@ rota('POST', 'pedidos/:id/status', FECHA_CONTA, async (ctx) => {
   } else {
     cmds.unshift(ctx.db.prepare('UPDATE vendas SET status = ?, usuario_id = COALESCE(usuario_id, ?), estoque_baixado = 1 WHERE id = ?')
       .bind(novo, u, v.id));
+  }
+  if (novo === 'aceito') {
+    const itens = await todos(ctx.db, 'SELECT * FROM venda_itens WHERE venda_id = ? AND cancelado = 0 AND setor IS NOT NULL', v.id);
+    await ctx.db.batch(cmds);
+    await enfileirarProducao(ctx.db, await lojaDaSessao(ctx), v.id, itens, null).catch(() => 0);
+    return { ok: true };
   }
   if (novo === 'pronto' || novo === 'concluida') {
     // pedido marcado como pronto na tela de pedidos sai da tela da cozinha
@@ -1034,7 +1066,8 @@ rota('POST', 'comandas/:id/itens', TODOS, async (ctx) => {
     ...comandosEstoque(ctx.db, v.loja_id, linhas, -1, 'venda', `Comanda ${v.comanda} (#${v.id})`, u, t),
     comandoRecalcular(ctx.db, v.id),
   ]);
-  return { ok: true, enviados: linhas.length, cozinha: linhas.filter((l) => l.setor).length };
+  const impressos = await enfileirarProducao(ctx.db, await lojaDaSessao(ctx), v.id, linhas, ctx.sessao.usuario.nome.split(' ')[0]).catch(() => 0);
+  return { ok: true, enviados: linhas.length, cozinha: linhas.filter((l) => l.setor).length, impressos };
 });
 
 rota('POST', 'comandas/:id/itens/:item/cancelar', TODOS, async (ctx) => {
@@ -1109,7 +1142,7 @@ rota('POST', 'comandas/:id/cancelar', GESTAO, async (ctx) => {
 // ---------------------------------------------------------------- tela da cozinha (KDS)
 
 rota('GET', 'cozinha', TODOS, async (ctx) => {
-  const setor = SETORES.includes(ctx.url.searchParams.get('setor')) ? ctx.url.searchParams.get('setor') : null;
+  const setor = SETOR_VALIDO.test(ctx.url.searchParams.get('setor') || '') ? ctx.url.searchParams.get('setor') : null;
   const desde = new Date(Date.now() - 18 * 3600000).toISOString();
   const itens = await todos(ctx.db,
     `SELECT i.id, i.venda_id, i.nome, i.quantidade, i.unidade, i.adicionais, i.observacao, i.setor, i.status_preparo, i.enviado_em,
@@ -1134,11 +1167,119 @@ rota('POST', 'cozinha/itens/:id', TODOS, async (ctx) => {
 });
 
 rota('POST', 'cozinha/vendas/:id/pronto', TODOS, async (ctx) => {
-  const setor = SETORES.includes(ctx.body.setor) ? ctx.body.setor : null;
+  const setor = SETOR_VALIDO.test(ctx.body.setor || '') ? ctx.body.setor : null;
   await exec(ctx.db,
     `UPDATE venda_itens SET status_preparo = 'pronto', pronto_em = ? WHERE venda_id = ? AND loja_id = ? AND cancelado = 0
      AND status_preparo IN ('pendente','preparando') ${setor ? 'AND setor = ?' : ''}`,
     agora(), Number(ctx.params.id), ctx.sessao.loja_id, ...(setor ? [setor] : []));
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------- impressoras e fila de impressão
+
+function validarImpressora(b, setores) {
+  const nome = txt(b.nome, 40);
+  if (!nome) erro(400, 'Dê um nome para a impressora (ex.: Cozinha, Caixa).');
+  const setor = b.setor === SETOR_CAIXA || setores.some((s) => s.id === b.setor) ? b.setor : null;
+  if (!setor) erro(400, 'Escolha o setor da impressora.');
+  const endereco = txt(b.endereco, 120).trim();
+  if (!endereco) erro(400, 'Informe o IP da impressora (ex.: 192.168.0.50) ou o caminho dela no computador.');
+  if (/[;&|`$<>]/.test(endereco)) erro(400, 'Endereço da impressora inválido.');
+  return {
+    nome, setor, endereco,
+    porta: Math.round(num(b.porta, { min: 1, max: 65535, padrao: 9100 })),
+    colunas: [32, 42, 48, 56, 64].includes(Number(b.colunas)) ? Number(b.colunas) : 48,
+    acentos: b.acentos === false || b.acentos === 0 ? 0 : 1,
+    vias: Math.round(num(b.vias, { min: 1, max: 3, padrao: 1 })),
+  };
+}
+
+rota('GET', 'impressoras', GESTAO, async (ctx) => {
+  const lojaId = ctx.sessao.loja_id;
+  const [imps, fila, pontes] = await ctx.db.batch([
+    ctx.db.prepare('SELECT * FROM impressoras WHERE loja_id = ? AND ativo = 1 ORDER BY setor, nome').bind(lojaId),
+    ctx.db.prepare(`SELECT f.id, f.tipo, f.status, f.erro, f.tentativas, f.criado_em, f.impresso_em, f.venda_id, i.nome AS impressora
+                    FROM impressao_fila f JOIN impressoras i ON i.id = f.impressora_id WHERE f.loja_id = ? ORDER BY f.id DESC LIMIT 15`).bind(lojaId),
+    ctx.db.prepare('SELECT id, nome, criado_em, ultimo_contato FROM pontes WHERE loja_id = ? AND ativo = 1 ORDER BY id').bind(lojaId),
+  ]);
+  return { impressoras: imps.results, fila: fila.results, pontes: pontes.results, instalacao: ctx.env.VENDAI_MODO === 'local' ? 'local' : 'nuvem' };
+});
+
+rota('POST', 'impressoras', GESTAO, async (ctx) => {
+  const loja = await lojaDaSessao(ctx);
+  const i = validarImpressora(ctx.body, setoresDaLoja(loja));
+  const r = await exec(ctx.db,
+    'INSERT INTO impressoras (loja_id, nome, setor, endereco, porta, colunas, acentos, vias, criado_em) VALUES (?,?,?,?,?,?,?,?,?)',
+    loja.id, i.nome, i.setor, i.endereco, i.porta, i.colunas, i.acentos, i.vias, agora());
+  return { id: r.meta.last_row_id };
+});
+
+rota('PUT', 'impressoras/:id', GESTAO, async (ctx) => {
+  const loja = await lojaDaSessao(ctx);
+  const i = validarImpressora(ctx.body, setoresDaLoja(loja));
+  await exec(ctx.db, 'UPDATE impressoras SET nome=?, setor=?, endereco=?, porta=?, colunas=?, acentos=?, vias=? WHERE id = ? AND loja_id = ?',
+    i.nome, i.setor, i.endereco, i.porta, i.colunas, i.acentos, i.vias, Number(ctx.params.id), loja.id);
+  return { ok: true };
+});
+
+rota('DELETE', 'impressoras/:id', GESTAO, async (ctx) => {
+  await exec(ctx.db, 'UPDATE impressoras SET ativo = 0 WHERE id = ? AND loja_id = ?', Number(ctx.params.id), ctx.sessao.loja_id);
+  return { ok: true };
+});
+
+rota('POST', 'impressoras/:id/teste', GESTAO, async (ctx) => {
+  const loja = await lojaDaSessao(ctx);
+  const imp = await um(ctx.db, 'SELECT * FROM impressoras WHERE id = ? AND loja_id = ? AND ativo = 1', Number(ctx.params.id), loja.id);
+  if (!imp) erro(404, 'Impressora não encontrada.');
+  await comandoEnfileirar(ctx.db, loja.id, imp.id, 'teste', null, blocosTeste(loja, imp)).run();
+  return { ok: true };
+});
+
+rota('POST', 'impressao/fila/:id/reimprimir', TODOS, async (ctx) => {
+  const r = await exec(ctx.db,
+    "UPDATE impressao_fila SET status = 'pendente', tentativas = 0, erro = NULL, criado_em = ? WHERE id = ? AND loja_id = ?",
+    agora(), Number(ctx.params.id), ctx.sessao.loja_id);
+  if (!r.meta?.changes) erro(404, 'Impressão não encontrada.');
+  return { ok: true };
+});
+
+// pré-conta da comanda ou cupom da venda na impressora do caixa
+rota('POST', 'impressao/venda/:id', TODOS, async (ctx) => {
+  const loja = await lojaDaSessao(ctx);
+  const v = await um(ctx.db, 'SELECT * FROM vendas WHERE id = ? AND loja_id = ?', Number(ctx.params.id), loja.id);
+  if (!v) erro(404, 'Venda não encontrada.');
+  const tipo = ctx.body.tipo === 'cupom' ? 'cupom' : 'conta';
+  if (tipo === 'cupom' && ctx.sessao.usuario.papel === 'garcom') erro(403, 'Peça ao caixa para imprimir o cupom.');
+  const imps = await impressorasDoSetor(ctx.db, loja.id, SETOR_CAIXA);
+  if (!imps.length) return { ok: false, sem_impressora: true };
+  const [itens, pags] = await Promise.all([
+    todos(ctx.db, 'SELECT * FROM venda_itens WHERE venda_id = ? ORDER BY id', v.id),
+    todos(ctx.db, 'SELECT forma, valor, recebido FROM venda_pagamentos WHERE venda_id = ? ORDER BY id', v.id),
+  ]);
+  const blocos = blocosConta(loja, v, itens, { tipo, pagamentos: tipo === 'cupom' ? pags : [], taxaPct: loja.taxa_servico_pct });
+  await ctx.db.batch(imps.map((i) => comandoEnfileirar(ctx.db, loja.id, i.id, tipo, v.id, blocos)));
+  return { ok: true, enfileirados: imps.length };
+});
+
+// pontes de impressão (sistema na nuvem imprimindo nas térmicas da loja)
+rota('POST', 'pontes', DONO, async (ctx) => {
+  const nome = txt(ctx.body.nome, 40) || 'Computador do caixa';
+  const token = tokenAleatorio();
+  await exec(ctx.db, 'INSERT INTO pontes (loja_id, nome, token_hash, criado_em) VALUES (?,?,?,?)', ctx.sessao.loja_id, nome, await sha256(token), agora());
+  // o token aparece só agora; o banco guarda apenas o hash
+  return { token };
+});
+
+rota('DELETE', 'pontes/:id', DONO, async (ctx) => {
+  await exec(ctx.db, 'UPDATE pontes SET ativo = 0 WHERE id = ? AND loja_id = ?', Number(ctx.params.id), ctx.sessao.loja_id);
+  return { ok: true };
+});
+
+rota('GET', 'ponte/fila', { ponte: true }, async (ctx) => ({ trabalhos: await reivindicar(ctx.db, ctx.ponte.loja_id, 10) }));
+
+rota('POST', 'ponte/fila/:id', { ponte: true }, async (ctx) => {
+  const ok = await concluir(ctx.db, Number(ctx.params.id), !!ctx.body.ok, ctx.body.erro, ctx.ponte.loja_id);
+  if (!ok) erro(404, 'Trabalho não encontrado.');
   return { ok: true };
 });
 

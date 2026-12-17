@@ -39,6 +39,18 @@ const fmtQtd = (q, u) => `${Number(q).toLocaleString('pt-BR', { maximumFractionD
 
 const ORIGENS = { balcao: 'Balcão', online: 'Online', mesa: 'Mesa/comanda' };
 const origemRotulo = (o) => (o === 'online' ? `${ic('smartphone', 'ic-p')} Online` : o === 'mesa' ? `${ic('utensils', 'ic-p')} Mesa` : `${ic('store', 'ic-p')} Balcão`);
+const setoresLoja = () => (S.loja?.setores?.length ? S.loja.setores : [{ id: 'cozinha', nome: 'Cozinha' }, { id: 'bar', nome: 'Bar' }]);
+const nomeSetor = (id) => setoresLoja().find((x) => x.id === id)?.nome || id;
+// imprime na térmica do caixa pelo servidor; sem impressora configurada, usa a impressão do navegador
+async function imprimirNoCaixa(vendaId, tipo, alternativa) {
+  if (vendaId && S.online) {
+    try {
+      const r = await api(`impressao/venda/${vendaId}`, { metodo: 'POST', corpo: { tipo } });
+      if (r.ok) { toast(tipo === 'conta' ? 'Pré-conta enviada para a impressora.' : 'Cupom enviado para a impressora.', 'ok'); return; }
+    } catch (e) { if (e.status === 403) { toast(e.message, 'erro'); return; } }
+  }
+  alternativa();
+}
 const PAPEL_NOME = { dono: 'Dono', gerente: 'Gerente', caixa: 'Caixa', garcom: 'Garçom' };
 const FORMAS = {
   dinheiro: { n: 'Dinheiro', ic: 'banknote' }, pix: { n: 'Pix', ic: 'qr-code' }, debito: { n: 'Débito', ic: 'credit-card' },
@@ -59,7 +71,7 @@ function toast(msg, tipo = '') {
   setTimeout(() => el.remove(), tipo === 'erro' ? 5000 : 3000);
 }
 
-const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço */ } };
+const guardar = (k, v) => { if (v === null && k.startsWith('vendai_pin_')) return; try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem espaço */ } };
 const ler = (k, padrao) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : padrao; } catch { return padrao; } };
 
 // ============================================================ estado
@@ -174,9 +186,9 @@ async function iniciar() {
 }
 
 function aplicarSessao(s) {
-  S.usuario = s.usuario; S.loja = s.loja; S.ia = s.ia; S.fotos = s.fotos;
+  S.usuario = s.usuario; S.loja = s.loja; S.ia = s.ia; S.fotos = s.fotos; S.instalacao = s.instalacao || 'nuvem';
   S.inatividadeMin = s.inatividade_min || 15;
-  guardar('vendai_sessao', { usuario: s.usuario, loja: s.loja, ia: s.ia, fotos: s.fotos, inatividade_min: s.inatividade_min });
+  guardar('vendai_sessao', { usuario: s.usuario, loja: s.loja, ia: s.ia, fotos: s.fotos, inatividade_min: s.inatividade_min, instalacao: s.instalacao });
 }
 
 function atalhos(e) {
@@ -203,6 +215,7 @@ function vigiarInatividade() {
 }
 
 async function hashLocal(pin, saltB64) {
+  if (!globalThis.crypto?.subtle) return null; // rede interna sem HTTPS: sem conferência de PIN offline
   const salt = saltB64 ? Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0)) : crypto.getRandomValues(new Uint8Array(16));
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 50000 }, k, 256);
@@ -243,6 +256,7 @@ function mostrarBloqueio() {
         const local = ler(`vendai_pin_${S.usuario.id}`);
         if (!local) throw new Error('Sem internet. Conecte para desbloquear.');
         const h = await hashLocal(pin, local.salt);
+        if (!h) throw new Error('Sem conexão com o servidor. Tente de novo.');
         if (h.hash !== local.hash) throw new Error('PIN incorreto.');
       }
       el.remove(); S.bloqueada = false; S.ultimaAtividade = Date.now(); renderizar();
@@ -904,7 +918,7 @@ async function registrarVenda({ forma, recebido, cliente }) {
       <p class="suave" style="display:flex;align-items:center;justify-content:center;gap:.4rem">${ic(FORMAS[forma].ic, 'ic-p')} ${FORMAS[forma].n}${numero ? ` · Venda nº ${numero}` : ''}</p>
       ${troco > 0 ? `<p style="font-size:1.1rem">Troco: <span class="troco" style="font-size:1.8rem">${brl(troco)}</span></p>` : ''}
       ${offline ? '<div class="aviso" style="display:block">Ela será enviada sozinha quando a internet voltar.</div>' : ''}</div>`,
-    botoes: [{ texto: `${ic('printer', 'ic-p')} Imprimir cupom`, acao: () => { imprimirCupom({ ...copia, numero }); return false; } }, { texto: 'Nova venda <kbd>Enter</kbd>', classe: 'primario', acao: () => { setTimeout(() => $('#busca')?.focus(), 60); } }],
+    botoes: [{ texto: `${ic('printer', 'ic-p')} Imprimir cupom`, acao: () => { imprimirNoCaixa(numero, 'cupom', () => imprimirCupom({ ...copia, numero })); return false; } }, { texto: 'Nova venda <kbd>Enter</kbd>', classe: 'primario', acao: () => { setTimeout(() => $('#busca')?.focus(), 60); } }],
     aoAbrir: (m) => { setTimeout(() => $('[data-b="1"]', m)?.focus(), 80); },
   }), 30);
 }
@@ -1102,7 +1116,7 @@ function desenharGradeComanda() {
   const lista = S.produtos.filter((p) => (!COMANDA.cat || p.categoria_id === COMANDA.cat)
     && (!t || p.nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(t) || (p.codigo_barras || '').includes(t)));
   el.innerHTML = lista.length ? lista.slice(0, 300).map((p) => `<button class="produto-bloco" data-id="${p.id}">${imgProduto(p)}
-      <div class="info"><span class="nome">${esc(p.nome)}</span>${p.setor ? `<span class="estq">${p.setor === 'bar' ? 'Bar' : 'Cozinha'}</span>` : ''}
+      <div class="info"><span class="nome">${esc(p.nome)}</span>${p.setor ? `<span class="estq">${esc(nomeSetor(p.setor))}</span>` : ''}
       <span class="preco">${brl(p.preco)}</span></div></button>`).join('')
     : `<div class="vazio" style="grid-column:1/-1"><span class="circ">${ic('search')}</span>Nenhum produto encontrado.</div>`;
   $$('.produto-bloco', el).forEach((b) => b.addEventListener('click', () => {
@@ -1156,8 +1170,8 @@ async function enviarItensComanda(c) {
     const r = await api(`comandas/${c.id}/itens`, { metodo: 'POST', corpo: { itens } });
     const enviados = COMANDA.novos;
     COMANDA.novos = [];
-    toast(r.cozinha ? `Pedido enviado. ${r.cozinha} item(ns) foram para o preparo.` : 'Itens lançados.', 'ok');
-    if (r.cozinha && ler('vendai_imprime_producao', false)) imprimirProducao(c, enviados.filter((i) => S.produtos.find((p) => p.id === i.produto_id)?.setor));
+    toast(r.cozinha ? `Pedido enviado. ${r.cozinha} item(ns) foram para o preparo${r.impressos ? ' e para a impressora' : ''}.` : 'Itens lançados.', 'ok');
+    if (r.cozinha && !r.impressos && ler('vendai_imprime_producao', false)) imprimirProducao(c, enviados.filter((i) => S.produtos.find((p) => p.id === i.produto_id)?.setor));
     renderizar();
   } catch (err) { toast(err.message, 'erro'); b.disabled = false; b.textContent = 'Enviar pedido'; }
 }
@@ -1174,8 +1188,8 @@ function imprimirProducao(c, itens) {
 function imprimirPreConta(c, ativos) {
   const subtotal = c.subtotal || 0;
   const servico = Math.round(subtotal * (S.loja.taxa_servico_pct || 0)) / 100;
-  imprimirCupom({ titulo: 'PRÉ-CONTA', comanda: c.mesa || c.comanda, quando: new Date().toISOString(), subtotal, servico, total: subtotal + servico,
-    pessoas: c.pessoas, pagamentos: [], itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) });
+  imprimirNoCaixa(c.id, 'conta', () => imprimirCupom({ titulo: 'PRÉ-CONTA', comanda: c.mesa || c.comanda, quando: new Date().toISOString(), subtotal, servico, total: subtotal + servico,
+    pessoas: c.pessoas, pagamentos: [], itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) }));
 }
 
 async function modalTransferir(c) {
@@ -1248,9 +1262,9 @@ function modalFecharConta(c, ativos) {
         const res = await api(`comandas/${c.id}/fechar`, { metodo: 'POST', corpo: {
           pagamentos: lista, desconto: r.desconto, cobrar_servico: !!$('#fc-serv', m)?.checked, cliente_nome: $('#fc-cli', m).value } });
         fecharModal();
-        if (imp) imprimirCupom({ numero: c.id, comanda: c.mesa || c.comanda, quando: new Date().toISOString(), cliente: $('#fc-cli', m).value, subtotal, desconto: r.desconto,
+        if (imp) imprimirNoCaixa(c.id, 'cupom', () => imprimirCupom({ numero: c.id, comanda: c.mesa || c.comanda, quando: new Date().toISOString(), cliente: $('#fc-cli', m).value, subtotal, desconto: r.desconto,
           servico: res.taxa_servico, total: res.total, pagamentos: lista.map((p) => ({ forma: p.forma, recebido: p.valor })), troco: res.troco,
-          itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) });
+          itens: ativos.map((i) => ({ ...i, preco: i.preco_unit })) }));
         toast(res.troco ? `Conta fechada. Troco: ${brl(res.troco)}` : 'Conta fechada.', 'ok');
         COMANDA.id = null; COMANDA.novos = []; renderizar();
       } catch (err) {
@@ -1282,10 +1296,10 @@ function pararCozinha() { if (KDS.timer) { clearInterval(KDS.timer); KDS.timer =
 async function telaCozinha(tela) {
   tela.innerHTML = `<div class="cabecalho-tela"><h2>Cozinha</h2>
       <div class="linha" style="flex:0 0 auto;gap:.4rem;align-items:center">
-        <div class="chips" style="margin:0">${[['', 'Tudo'], ['cozinha', 'Cozinha'], ['bar', 'Bar']].map(([k, n]) => `<button class="chip ${KDS.setor === k ? 'ativo' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
+        <div class="chips" style="margin:0">${[['', 'Tudo'], ...setoresLoja().map((x) => [x.id, x.nome])].map(([k, n]) => `<button class="chip ${KDS.setor === k ? 'ativo' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
         <button class="bt mini" id="kds-tela" title="Tela cheia">${ic('layout-grid', 'ic-p')} Tela cheia</button></div></div>
     <p class="suave pequeno">Toque no item para mudar: na fila → preparando → pronto. Atualiza sozinho a cada 8 segundos, com aviso sonoro quando chega pedido.
-      <label class="check" style="display:inline-flex;margin:0 0 0 .6rem"><input type="checkbox" id="kds-imp" ${ler('vendai_imprime_producao', false) ? 'checked' : ''}> Imprimir via de produção ao enviar (neste aparelho)</label></p>
+      <label class="check" style="display:inline-flex;margin:0 0 0 .6rem"><input type="checkbox" id="kds-imp" ${ler('vendai_imprime_producao', false) ? 'checked' : ''}> Imprimir pelo navegador ao enviar (só se não houver impressora térmica configurada)</label></p>
     <div id="kds" class="kds"><p class="suave">Carregando…</p></div>`;
   $$('[data-s]', tela).forEach((b) => b.addEventListener('click', () => { KDS.setor = b.dataset.s; guardar('vendai_kds_setor', KDS.setor); KDS.vistos = null; telaCozinha(tela); }));
   $('#kds-imp').addEventListener('change', (e) => guardar('vendai_imprime_producao', e.target.checked));
@@ -1319,7 +1333,7 @@ async function atualizarCozinha() {
       <div class="suave pequeno">${hora(a.enviado_em)}${a.garcom ? ` · ${esc(a.garcom)}` : ''}${a.origem === 'online' ? ` · ${a.entrega ? 'Entrega' : 'Retirada'}` : ''}</div>
       ${itens.map((i) => `<button class="kds-item ${i.status_preparo}" data-i="${i.id}" data-st="${i.status_preparo}">
         <span class="kds-q">${Number(i.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 })}${i.unidade === 'un' || i.unidade === 'porcao' ? 'x' : ` ${SIGLA[i.unidade] || i.unidade}`}</span>
-        <span class="kds-n">${esc(i.nome)}${KDS.setor ? '' : ` <span class="suave pequeno">· ${i.setor === 'bar' ? 'bar' : 'cozinha'}</span>`}
+        <span class="kds-n">${esc(i.nome)}${KDS.setor ? '' : ` <span class="suave pequeno">· ${esc(nomeSetor(i.setor).toLowerCase())}</span>`}
           ${i.adicionais.length ? `<br><small>+ ${esc(i.adicionais.map((x) => x.nome).join(', '))}</small>` : ''}
           ${i.observacao ? `<br><small class="kds-obs">${esc(i.observacao)}</small>` : ''}</span>
         <span class="kds-st">${i.status_preparo === 'preparando' ? 'preparando' : 'na fila'}</span></button>`).join('')}
@@ -1435,7 +1449,7 @@ async function telaCaixa(tela) {
 async function verVenda(id, depois) {
   const { venda: v, itens, pagamentos = [] } = await api(`vendas/${id}`);
   const botoes = [{ texto: `${ic('printer', 'ic-p')} Reimprimir`, acao: () => {
-    imprimirCupom({ numero: v.id, quando: v.concluido_em || v.criado_em, cliente: v.cliente_nome, comanda: v.comanda, subtotal: v.subtotal, desconto: v.desconto, taxa: v.taxa_entrega, servico: v.taxa_servico, total: v.total, forma: v.forma_pagamento, recebido: v.valor_pago, pagamentos: pagamentos.length > 1 ? pagamentos : null, troco: v.troco, itens: itens.filter((i) => !i.cancelado).map((i) => ({ ...i, preco: i.preco_unit })) });
+    imprimirNoCaixa(v.id, 'cupom', () => imprimirCupom({ numero: v.id, quando: v.concluido_em || v.criado_em, cliente: v.cliente_nome, comanda: v.comanda, subtotal: v.subtotal, desconto: v.desconto, taxa: v.taxa_entrega, servico: v.taxa_servico, total: v.total, forma: v.forma_pagamento, recebido: v.valor_pago, pagamentos: pagamentos.length > 1 ? pagamentos : null, troco: v.troco, itens: itens.filter((i) => !i.cancelado).map((i) => ({ ...i, preco: i.preco_unit })) }));
     return false;
   } }];
   if (gestao() && v.status !== 'cancelada') {
@@ -1651,9 +1665,8 @@ function modalProduto(p) {
       <label class="check"><input type="checkbox" name="online" ${p.online ? 'checked' : ''}> Mostrar na loja online</label>
       <label class="campo"><span>Preparo</span><select class="entrada" name="setor">
         <option value="">Pronto para entregar (não vai para a cozinha)</option>
-        <option value="cozinha" ${p.setor === 'cozinha' ? 'selected' : ''}>Cozinha prepara</option>
-        <option value="bar" ${p.setor === 'bar' ? 'selected' : ''}>Bar prepara</option></select>
-        <div class="dica">Itens da cozinha ou do bar aparecem na tela Cozinha quando o garçom envia o pedido.</div></label>
+        ${setoresLoja().map((x) => `<option value="${esc(x.id)}" ${p.setor === x.id ? 'selected' : ''}>${esc(x.nome)} prepara</option>`).join('')}</select>
+        <div class="dica">Itens com setor aparecem na tela Cozinha e saem na impressora do setor quando o pedido é enviado. Os setores ficam em Ajustes.</div></label>
       <h3 style="margin-top:.5rem">Adicionais / opcionais</h3>
       <p class="dica" style="margin-top:-.3rem">Ex.: bacon, borda recheada, embalagem para presente. O cliente escolhe na hora.</p>
       <div id="fp-adic"></div>
@@ -1960,6 +1973,10 @@ async function telaAjustes(tela) {
           <label class="campo"><span>Quantas mesas tem o salão?</span><input class="entrada" name="qtd" inputmode="numeric" placeholder="Ex.: 20"><div class="dica">Cria Mesa 1, Mesa 2… (as que já existem são mantidas).</div></label></div>
         <button class="bt primario">Salvar mesas</button></form>
       <div id="aj-mesas" style="margin-top:.8rem"></div></div>
+    <div class="cartao"><h3>${ic('printer')} Setores e impressoras</h3>
+      <p class="dica" style="margin-top:-.3rem">Os setores (ex.: Cozinha, Choperia, Bar) recebem os pedidos na tela Cozinha e na impressora térmica de cada um. A impressora do <strong>Caixa</strong> imprime pré-contas e cupons.</p>
+      <div id="aj-setores"></div>
+      <div id="aj-imps" style="margin-top:1rem">${esqueleto()}</div></div>
     <div class="cartao"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${ic('users')} Usuários</h3><button class="bt mini primario" id="aj-novo-u">${ic('plus', 'ic-p')} Novo usuário</button></div>
       <p class="dica">Dono: tudo. Gerente: produtos, estoque, relatórios e assistente. Caixa: vender, pedidos, caixa e fechar contas. Garçom: abre mesas e lança pedidos (não recebe pagamento).</p>
       <div id="aj-usuarios" class="rolagem-x">${esqueleto()}</div></div>` : ''}
@@ -2016,8 +2033,8 @@ async function telaAjustes(tela) {
   const carregarMesasAj = async () => {
     if (!S.loja.usa_mesas) { $('#aj-mesas').innerHTML = ''; return; }
     const { mesas } = await api('mesas');
-    $('#aj-mesas').innerHTML = mesas.length ? `<div class="chips">${mesas.map((m) => `<span class="chip">${esc(m.nome)}
-      <button type="button" class="bt mini fantasma" data-ren="${m.id}" title="Renomear">✏️</button><button type="button" class="bt mini fantasma" data-rm="${m.id}" title="Remover">✕</button></span>`).join('')}
+    $('#aj-mesas').innerHTML = mesas.length ? `<div class="chips" style="flex-wrap:wrap">${mesas.map((m) => `<span class="chip">${esc(m.nome)}
+      <button type="button" class="bt mini fantasma" data-ren="${m.id}" title="Renomear">${ic('pencil', 'ic-p')}</button><button type="button" class="bt mini fantasma" data-rm="${m.id}" title="Remover">${ic('x', 'ic-p')}</button></span>`).join('')}
       <button type="button" class="chip" id="aj-mesa-nova">+ Mesa avulsa</button></div>` : '<p class="suave pequeno">Nenhuma mesa criada ainda.</p>';
     $$('[data-rm]', $('#aj-mesas')).forEach((b) => b.addEventListener('click', async () => {
       try { await api(`mesas/${b.dataset.rm}`, { metodo: 'DELETE' }); carregarMesasAj(); } catch (err) { toast(err.message, 'erro'); }
@@ -2033,6 +2050,7 @@ async function telaAjustes(tela) {
     });
   };
   carregarMesasAj().catch(() => {});
+  cartaoImpressao().catch((err) => { $('#aj-imps').textContent = err.message; });
   $('#f-mesas').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = e.target;
     try {
@@ -2045,6 +2063,112 @@ async function telaAjustes(tela) {
     } catch (err) { toast(err.message, 'erro'); }
   });
   carregarUsuarios().catch((e) => { $('#aj-usuarios').textContent = e.message; });
+}
+
+// ---------------------------------------------------------------- setores, impressoras e ponte
+async function cartaoImpressao() {
+  const desenharSetores = () => {
+    $('#aj-setores').innerHTML = `<div class="chips" style="flex-wrap:wrap">${setoresLoja().map((x) => `<span class="chip">${esc(x.nome)}
+      <button type="button" class="bt mini fantasma" data-sren="${esc(x.id)}" title="Renomear">${ic('pencil', 'ic-p')}</button>
+      ${setoresLoja().length > 1 ? `<button type="button" class="bt mini fantasma" data-srm="${esc(x.id)}" title="Remover">${ic('x', 'ic-p')}</button>` : ''}</span>`).join('')}
+      <button type="button" class="chip" id="aj-setor-novo">${ic('plus', 'ic-p')} Novo setor</button></div>`;
+    const salvar = async (lista) => {
+      try {
+        const r = await api('loja', { metodo: 'PUT', corpo: { setores: lista } });
+        S.loja = r; guardar('vendai_sessao', { ...ler('vendai_sessao', {}), loja: r }); desenharSetores(); cartaoImpressao();
+      } catch (err) { toast(err.message, 'erro'); }
+    };
+    $('#aj-setor-novo').addEventListener('click', () => { const n = prompt('Nome do setor (ex.: Choperia, Pizzaria, Sobremesas):'); if (n?.trim()) salvar([...setoresLoja(), { nome: n.trim() }]); });
+    $$('[data-sren]', $('#aj-setores')).forEach((b) => b.addEventListener('click', () => {
+      const x = setoresLoja().find((y) => y.id === b.dataset.sren); const n = prompt('Novo nome do setor:', x.nome);
+      if (n?.trim()) salvar(setoresLoja().map((y) => (y.id === x.id ? { ...y, nome: n.trim() } : y)));
+    }));
+    $$('[data-srm]', $('#aj-setores')).forEach((b) => b.addEventListener('click', async () => {
+      const x = setoresLoja().find((y) => y.id === b.dataset.srm);
+      if (await confirmar(`Remover o setor "${x.nome}"? Os produtos desse setor deixam de ir para a cozinha até você escolher outro setor neles.`, { sim: 'Remover', perigo: true })) salvar(setoresLoja().filter((y) => y.id !== x.id));
+    }));
+  };
+  desenharSetores();
+  const d = await api('impressoras');
+  const nomeDestino = (id) => (id === 'caixa' ? 'Caixa (contas e cupons)' : nomeSetor(id));
+  const ST = { pendente: ['amarelo', 'na fila'], enviando: ['amarelo', 'enviando'], impresso: ['verde', 'impresso'], erro: ['vermelho', 'erro'] };
+  const online = (p) => p.ultimo_contato && Date.now() - new Date(p.ultimo_contato).getTime() < 60000;
+  $('#aj-imps').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><h3 style="margin:0">Impressoras térmicas</h3>
+      <button class="bt mini primario" id="aj-imp-nova">${ic('plus', 'ic-p')} Nova impressora</button></div>
+    ${d.impressoras.length ? `<div class="rolagem-x"><table class="tabela"><tr><th>Nome</th><th>Setor</th><th>Endereço</th><th>Bobina</th><th></th></tr>
+      ${d.impressoras.map((i) => `<tr><td>${esc(i.nome)}</td><td>${esc(nomeDestino(i.setor))}</td><td class="num">${esc(i.endereco)}${/^[\d.]+$/.test(i.endereco) ? `:${i.porta}` : ''}</td>
+        <td>${i.colunas <= 32 ? '58 mm' : '80 mm'}</td>
+        <td class="direita" style="white-space:nowrap"><button class="bt mini" data-itest="${i.id}">Testar</button> <button class="bt mini" data-ied="${i.id}">Editar</button> <button class="bt mini fantasma" data-irm="${i.id}" title="Remover">${ic('trash-2', 'ic-p')}</button></td></tr>`).join('')}</table></div>`
+      : '<p class="suave pequeno">Nenhuma impressora cadastrada. Sem impressora, a impressão sai pela janela de impressão do navegador.</p>'}
+    ${S.instalacao === 'nuvem' ? `<h3 style="margin-top:1.2rem">Ponte de impressão</h3>
+      <p class="dica" style="margin-top:-.3rem">Como o VendAI roda na nuvem, um programinha no computador do estabelecimento recebe os pedidos e manda para as térmicas da rede. Só precisa estar ligado.</p>
+      ${d.pontes.length ? d.pontes.map((p) => `<div class="linha" style="align-items:center;margin-bottom:.4rem"><span><span class="etiqueta ${online(p) ? 'verde' : 'vermelho'}">${online(p) ? 'conectada' : 'desconectada'}</span> ${esc(p.nome)}
+        <span class="suave pequeno">${p.ultimo_contato ? 'último contato ' + dataHora(p.ultimo_contato) : 'nunca conectou'}</span></span>
+        ${dono() ? `<button class="bt mini fantasma" data-prm="${p.id}" style="flex:0 0 auto">Desligar</button>` : ''}</div>`).join('') : ''}
+      ${dono() ? '<button class="bt mini" id="aj-ponte-nova">Gerar acesso para a ponte</button>' : ''}`
+    : '<p class="dica" style="margin-top:.8rem">Instalação local: este servidor imprime direto nas impressoras da rede.</p>'}
+    ${d.fila.length ? `<h3 style="margin-top:1.2rem">Últimas impressões</h3><div class="rolagem-x"><table class="tabela">${d.fila.map((f) => `<tr>
+      <td>${hora(f.criado_em)}</td><td>${{ producao: 'Produção', conta: 'Pré-conta', cupom: 'Cupom', teste: 'Teste' }[f.tipo] || f.tipo}${f.venda_id ? ` #${f.venda_id}` : ''}</td><td>${esc(f.impressora)}</td>
+      <td><span class="etiqueta ${ST[f.status]?.[0] || ''}">${ST[f.status]?.[1] || f.status}</span>${f.erro && f.status !== 'impresso' ? `<br><span class="pequeno suave">${esc(f.erro)}</span>` : ''}</td>
+      <td class="direita"><button class="bt mini" data-reimp="${f.id}">Reimprimir</button></td></tr>`).join('')}</table></div>` : ''}`;
+  $('#aj-imp-nova').addEventListener('click', () => modalImpressora(null, cartaoImpressao));
+  $$('[data-ied]', $('#aj-imps')).forEach((b) => b.addEventListener('click', () => modalImpressora(d.impressoras.find((i) => i.id === Number(b.dataset.ied)), cartaoImpressao)));
+  $$('[data-itest]', $('#aj-imps')).forEach((b) => b.addEventListener('click', async () => {
+    try { await api(`impressoras/${b.dataset.itest}/teste`, { metodo: 'POST', corpo: {} }); toast('Teste enviado. Confira a impressora.', 'ok'); setTimeout(() => cartaoImpressao().catch(() => {}), 3500); }
+    catch (err) { toast(err.message, 'erro'); }
+  }));
+  $$('[data-irm]', $('#aj-imps')).forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmar('Remover esta impressora?', { sim: 'Remover', perigo: true }))) return;
+    try { await api(`impressoras/${b.dataset.irm}`, { metodo: 'DELETE' }); cartaoImpressao(); } catch (err) { toast(err.message, 'erro'); }
+  }));
+  $$('[data-reimp]', $('#aj-imps')).forEach((b) => b.addEventListener('click', async () => {
+    try { await api(`impressao/fila/${b.dataset.reimp}/reimprimir`, { metodo: 'POST', corpo: {} }); toast('Enviado de novo.', 'ok'); setTimeout(() => cartaoImpressao().catch(() => {}), 3500); }
+    catch (err) { toast(err.message, 'erro'); }
+  }));
+  $$('[data-prm]', $('#aj-imps')).forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmar('Desligar esta ponte? O computador dela para de imprimir até receber um acesso novo.', { sim: 'Desligar', perigo: true }))) return;
+    try { await api(`pontes/${b.dataset.prm}`, { metodo: 'DELETE' }); cartaoImpressao(); } catch (err) { toast(err.message, 'erro'); }
+  }));
+  $('#aj-ponte-nova')?.addEventListener('click', async () => {
+    const nome = prompt('Nome do computador (ex.: Notebook do caixa):', 'Computador do caixa'); if (nome === null) return;
+    try {
+      const { token } = await api('pontes', { metodo: 'POST', corpo: { nome } });
+      modal({
+        titulo: 'Acesso da ponte de impressão', largo: true,
+        corpo: `<p>Copie o conteúdo abaixo para o arquivo <strong>ponte.env</strong> na pasta do VendAI, no computador do estabelecimento. <strong>Ele aparece só agora</strong> e funciona como uma senha: não envie por grupo nem deixe à vista.</p>
+          <textarea class="entrada" id="pt-txt" readonly rows="3" style="font-family:monospace;font-size:.85rem">VENDAI_SERVIDOR=${location.origin}
+VENDAI_PONTE_TOKEN=${token}</textarea>
+          <p class="dica">Depois rode o atalho <strong>iniciar-ponte</strong>. Em "Setores e impressoras" a ponte aparece como conectada.</p>`,
+        botoes: [{ texto: 'Copiar', acao: async (m) => { try { await navigator.clipboard.writeText($('#pt-txt', m).value); toast('Copiado.', 'ok'); } catch { $('#pt-txt', m).select(); } return false; } }, { texto: 'Pronto', classe: 'primario', acao: () => { cartaoImpressao(); } }],
+      });
+    } catch (err) { toast(err.message, 'erro'); }
+  });
+}
+
+function modalImpressora(imp, depois) {
+  const i = imp || { nome: '', setor: setoresLoja()[0]?.id, endereco: '', porta: 9100, colunas: 48, acentos: 1, vias: 1 };
+  modal({
+    titulo: imp ? `Editar ${imp.nome}` : 'Nova impressora térmica',
+    corpo: `<form id="fimp">
+      <div class="linha"><label class="campo"><span>Nome</span><input class="entrada" name="nome" value="${esc(i.nome)}" maxlength="40" placeholder="Ex.: Cozinha" required autofocus></label>
+        <label class="campo"><span>O que ela imprime</span><select class="entrada" name="setor">
+          ${setoresLoja().map((x) => `<option value="${esc(x.id)}" ${i.setor === x.id ? 'selected' : ''}>Pedidos da ${esc(x.nome)}</option>`).join('')}
+          <option value="caixa" ${i.setor === 'caixa' ? 'selected' : ''}>Caixa: pré-contas e cupons</option></select></label></div>
+      <div class="linha"><label class="campo" style="flex:3"><span>IP da impressora ou caminho</span><input class="entrada" name="endereco" value="${esc(i.endereco)}" placeholder="192.168.0.50" required>
+          <div class="dica">Impressora de rede: o IP dela. Impressora USB no Windows: compartilhe e use \\\\localhost\\NomeDoCompartilhamento.</div></label>
+        <label class="campo" style="flex:1"><span>Porta</span><input class="entrada" name="porta" inputmode="numeric" value="${i.porta}"></label></div>
+      <div class="linha"><label class="campo"><span>Bobina</span><select class="entrada" name="colunas"><option value="48" ${i.colunas > 32 ? 'selected' : ''}>80 mm</option><option value="32" ${i.colunas <= 32 ? 'selected' : ''}>58 mm</option></select></label>
+        <label class="campo"><span>Vias</span><select class="entrada" name="vias">${[1, 2, 3].map((n) => `<option ${i.vias === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <label class="check"><input type="checkbox" name="acentos" ${i.acentos ? 'checked' : ''}> Imprimir acentos (desmarque se saírem caracteres estranhos)</label></form>`,
+    botoes: [{ texto: 'Cancelar' }, { texto: 'Salvar', classe: 'primario', acao: async (m) => {
+      const f = $('#fimp', m);
+      const corpo = { nome: f.nome.value, setor: f.setor.value, endereco: f.endereco.value.trim(), porta: Number(f.porta.value) || 9100,
+        colunas: Number(f.colunas.value), vias: Number(f.vias.value), acentos: f.acentos.checked };
+      await api(imp ? `impressoras/${imp.id}` : 'impressoras', { metodo: imp ? 'PUT' : 'POST', corpo });
+      toast('Impressora salva. Use "Testar" para conferir.', 'ok'); depois();
+    } }],
+  });
 }
 
 function modalUsuario(u, depois) {

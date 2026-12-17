@@ -1,0 +1,23 @@
+# VendAI — servidor local no Linux (systemd)
+# 1) Copie a pasta do VendAI para /opt/vendai e crie o usuário: sudo useradd -r -s /usr/sbin/nologin vendai
+# 2) sudo chown -R vendai: /opt/vendai
+# 3) sudo cp instalar/linux/vendai.service /etc/systemd/system/ && sudo systemctl enable --now vendai
+# Logs: journalctl -u vendai -f
+[Unit]
+Description=VendAI - servidor local
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vendai
+WorkingDirectory=/opt/vendai
+ExecStart=/usr/bin/node --no-warnings /opt/vendai/servidor/vendai-local.mjs
+Restart=always
+RestartSec=5
+# para usar a porta 443 sem rodar como root
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

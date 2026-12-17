@@ -70,8 +70,8 @@ export function lerCookie(req, nome) {
   return null;
 }
 
-export function cookieSessao(token, maxAgeSeg) {
-  return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeg}`;
+export function cookieSessao(token, maxAgeSeg, seguro = true) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly;${seguro ? " Secure;" : ""} SameSite=Lax; Max-Age=${maxAgeSeg}`;
 }
 
 export async function criarSessao(db, usuario) {
